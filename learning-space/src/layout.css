@@ -1,0 +1,26 @@
+/* Keep the original board widths when the two panels share a row. */
+.board[data-layout-density] { --layout-gap: 20px; gap: var(--layout-gap); }
+.board[data-layout-density] > * { grid-column: 1 / -1; min-width: 0; }
+.board[data-layout-density] > :is(.metrics, #return-card, #graphs) { margin-block: 0; }
+.board[data-layout-density] > [data-layout-hidden] { display: none !important; }
+@media (min-width: 781px) {
+  .board:is([data-layout-pair=timer-first],[data-layout-pair=tasks-first]) > :is(#timer,#tasks) { grid-column: auto; }
+  .board[data-layout-pair=tasks-first] { grid-template-columns: minmax(0,1.05fr) minmax(0,1fr); }
+}
+@media (max-width: 780px) { .board[data-layout-density] { --layout-gap: 14px; } }
+.board[data-layout-density=compact] { --layout-gap: 8px; }
+.board[data-layout-density=compact] > .metrics { padding-block: 8px; }
+.board[data-layout-density=compact] :is(.tm-panel, #tasks.panel, .an-dashboard) { padding: 14px; }
+
+.ls-layout-settings { max-width: 59rem; margin: 1.4rem auto 0; border-top: 1px solid var(--line); padding-top: 1.4rem; }
+.ls-layout-settings p { color: var(--muted); font-size: .9rem; margin-block: .4rem .7rem; }
+.ls-layout-order { list-style: none; margin: 0; padding: 0; }
+.ls-layout-order li { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; padding-block: .4rem; border-bottom: 1px solid var(--line); }
+.ls-layout-order label { margin-inline-end: auto; }
+.ls-layout-settings label:has(input) { display: inline-flex; align-items: center; gap: .35rem; min-height: 2rem; }
+.ls-layout-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap: .75rem 2rem; margin-block: 1rem; }
+.ls-layout-fields label { display: grid; gap: .3rem; }
+.ls-layout-settings fieldset { min-width: 0; border: 0; padding: 0; margin: 1rem 0; }
+.ls-layout-settings legend { padding: 0; font-weight: 600; }
+.ls-layout-days { display: flex; flex-wrap: wrap; gap: .2rem 1rem; }
+.ls-layout-settings [role=status] { display: inline; margin-inline-start: .65rem; }

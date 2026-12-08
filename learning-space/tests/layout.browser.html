@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Layout fixture</title>
+<main data-view="today"><div class="pagehead">Today</div><div class="metrics">Metrics</div><section id="return-card" hidden></section>
+<div class="board"><section id="timer"></section><section id="tasks" class="panel">Tasks</section></div><div id="graphs" class="below">Charts</div></main>
+<section id="settings"></section>
+<script type="module">
+import '../src/base.css';
+import {initial, begin} from '../src/model.ts';
+import {renderSettings} from '../src/settings.ts';
+import {renderTimer} from '../src/timer.ts';
+import {renderLayoutSettings, applyLayout} from '../src/layout.ts';
+const root=document.querySelector('#settings'), main=document.querySelector('main');
+const state=initial(); state.prefs.lang='en';
+let saves=0;
+const ctx={state,day:'2026-12-08',mutate:async fn=>{const next=structuredClone(state);fn(next);Object.assign(state,next);saves++;draw()}};
+function draw(){renderSettings(root,ctx);renderLayoutSettings(root,ctx);renderTimer(main.querySelector('#timer'),ctx);applyLayout(main,ctx)}
+draw();
+window.fixture={state,draw,start(){begin(state,null,null,Date.now());draw()},get saves(){return saves},apply(){applyLayout(main,ctx)},again(){renderLayoutSettings(root,ctx)}};
+</script></html>

@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Journal test fixture</title><main></main>
+<script type="module">
+try {
+  const {renderJournal, disposeJournal} = await import(/* @vite-ignore */ location.origin + '/src/journal.ts');
+  const {Store} = await import('../src/store.ts');
+  const root = document.querySelector('main');
+  const app = window.app = {day: '2026-12-08', mounted: true, updates: true};
+  const refresh = () => { if (app.mounted && app.updates) renderJournal(root,{day:app.day,state:app.state,mutate,startTask(){}}); };
+  const store = new Store(s => { app.state=s; refresh(); }, e=>{throw e});
+  const mutate = async fn => { if(app.hold) await app.hold; if(app.fail) throw Error('storage unavailable'); return store.change(fn); };
+  app.change = fn => store.change(fn);
+  app.block = () => {app.hold=new Promise(resolve=>{app.release=()=>{app.hold=null;resolve();}})};
+  app.leave = () => {app.mounted=false; const p=disposeJournal(root); root.replaceChildren(); return p;};
+  app.mount = () => {app.mounted=true;refresh()};
+  await store.refresh();
+  if(!app.state) await store.change(s=>{s.prefs.lang='en';s.journal=[]});
+  app.ready=true;
+} catch(e) {window.bootError=String(e)}
+</script></html>

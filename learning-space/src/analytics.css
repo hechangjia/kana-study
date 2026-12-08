@@ -68,3 +68,24 @@
 
 @media(prefers-reduced-motion:no-preference){.an-view .an-arc,.an-view .an-bars i{animation:an-chart-appear .18s ease-out}}
 @keyframes an-chart-appear{from{opacity:.55}to{opacity:1}}
+.an-view .an-compare {gap:1rem}
+.an-view .an-compare .an-ring {flex:1 1 110px;max-width:170px;min-width:0}
+.an-view .an-compare .an-legend {flex:1 1 100%}
+.an-view .an-compare .an-legend button {grid-template-columns:.65rem minmax(3em,1fr) auto auto auto auto;gap:.4rem}
+.an-view .an-legend button[aria-expanded=true],.an-drill {background:var(--soft)}
+.an-legend b small,.an-review th small {display:block;font-weight:400}
+.an-drill {padding:.75rem 1rem;border-inline-start:3px solid var(--accent);margin-block:1rem;overflow-wrap:anywhere}
+.an-review-scroll {overflow:auto;max-width:100%}
+.an-review table {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.an-review th,.an-review td {padding:.5rem;text-align:start;border-bottom:1px solid var(--line);vertical-align:top}
+.an-review caption {text-align:start;margin-block:1rem .25rem;color:var(--muted)}
+.an-review .an-muted,.an-review th small {color:var(--muted);font-size:.84rem}
+.an-view .rh-row {margin-block:.25rem}
+.an-view .rh-row>button {background:transparent;color:inherit;padding:.2rem 0;border:0;font-size:.85rem}
+.an-view .rh-row>button[aria-current=date] {font-weight:700;text-decoration:underline}
+.an-view .rh-track {overflow:visible}
+.an-view .rh-track button {position:absolute;border:0;border-radius:2px;min-width:2px;height:22px;padding:0;margin:0}
+.an-view .rh-track button[data-rh-kind=pause] {border:1px dashed var(--muted);background:repeating-linear-gradient(135deg,var(--soft) 0 3px,var(--muted) 3px 5px)}
+.an-view .rh-track button:focus-visible {outline:3px solid var(--ink);outline-offset:1px;z-index:1}
+.an-view .rh-details button {white-space:normal;overflow-wrap:anywhere;text-align:start}
+@media(max-width:540px){.an-review th,.an-review td{padding:.35rem;font-size:.8rem}.an-review th small{font-size:.75rem}.an-view .an-compare .an-legend button{grid-template-columns:.65rem minmax(0,1fr) auto auto;gap:.35rem}.an-compare .an-legend button>b:nth-of-type(2){grid-column:3}.an-compare .an-legend button>span{grid-row:span 2}}

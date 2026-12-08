@@ -7,7 +7,7 @@ const copy: Row[] = [
   ['每日学习目标','Daily study goal','一日の学習目標'],
   ['跳到学习内容','Skip to study content','学習内容へスキップ'],
   ['学习空间导航','Learning Space navigation','学習スペースのナビゲーション'],
-  ['今日','Today','今日'], ['计划','Planned','予定'], ['记录','History','履歴'], ['设置','Settings','設定'],
+  ['资源','Library','資料'], ['资源库','Resource library','資料ライブラリ'], ['日志','Journal','日誌'], ['学习日志','Learning journal','学習日誌'], ['今日','Today','今日'], ['计划','Planned','予定'], ['记录','History','履歴'], ['设置','Settings','設定'],
   ['五十音手帖 ↗','Kana Notebook ↗','五十音手帖 ↗'], ['数据仅保存在此浏览器','Data stays in this browser','データはこのブラウザーにのみ保存されます'],
   ['备份与设置','Backup & settings','バックアップと設定'], ['学习空间','Learning Space','学習スペース'],
   ['正在读取本地记录…','Loading local records…','ローカルの記録を読み込み中…'],

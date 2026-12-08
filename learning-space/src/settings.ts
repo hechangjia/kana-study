@@ -1,6 +1,7 @@
 import { initial, type Context, type State } from './model.ts';
 import { backupJSON, parseBackup, sessionsCSV, validPreferences } from './validate.ts';
 import './settings.css';
+import {mergeCSV} from './csv-import';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string) {
   const node = document.createElement(tag);
@@ -93,10 +94,10 @@ export function renderSettings(root: HTMLElement, ctx: Context) {
   } catch {status('data',w('无法导出文件。','Export failed.','エクスポートできませんでした。'));}};
   const file = el('input'); file.type='file'; file.accept='.json,application/json'; file.hidden=true;
   let replacing = false;
-  const replace = async (next: State, reason: string) => {
+  const replace = async (next: State, reason: 'import'|'reset') => {
     replacing = true;
     try {
-      await ctx.mutate(s => { download(backupJSON(s),'json',`before-${reason}`); Object.assign(s,next); });
+      await ctx.mutate(s => { download(backupJSON(s),'json',`before-${reason}`); Object.assign(s,next); },reason);
       status('data',w('操作已完成，旧数据已请求下载为 JSON 备份。','Done. A JSON download of the previous data was requested.','完了しました。変更前の JSON バックアップはダウンロード一覧をご確認ください。'));
     } catch {status('data',failure);} finally {replacing = false;}
   };
@@ -105,7 +106,7 @@ export function renderSettings(root: HTMLElement, ctx: Context) {
     if (selected.size > 32*1024*1024) {status('data',w('文件超过 32 MiB，未导入。','File exceeds 32 MiB. Nothing imported.','32 MiB を超えるため読み込めません。')); return;}
     let next: State;
     try {next = parseBackup(await selected.text());} catch {
-      status('data',w('不是有效的学习空间 v1 备份。现有数据未更改。','Invalid Learning Space v1 backup. Existing data was not changed.','有効な学習スペース v1 バックアップではありません。既存データは変更されていません。')); return;
+      status('data',w('不是有效的学习空间 v1/v2 备份。现有数据未更改。','Invalid Learning Space v1/v2 backup. Existing data was not changed.','有効な学習スペース v1/v2 バックアップではありません。既存データは変更されていません。')); return;
     }
     if (!page.isConnected || replacing) return;
     const preview = `${next.plans.length} ${w('个计划','plans','件の計画')} · ${next.tasks.length} ${w('个任务','tasks','件のタスク')} · ${next.sessions.length} ${w('条学习记录','sessions','件の学習記録')}`;
@@ -113,6 +114,9 @@ export function renderSettings(root: HTMLElement, ctx: Context) {
   };
   data.append(button(w('下载 JSON 备份','Download JSON backup','JSON バックアップ'),()=>exportFile('json')),button(w('导出学习记录 CSV','Export sessions CSV','記録を CSV 出力'),()=>exportFile('csv')),
     button(w('从 JSON 恢复','Restore from JSON','JSON から復元'),()=>file.click()),file);
+  const csv=el('input');csv.type='file';csv.accept='.csv,text/csv';csv.hidden=true;
+  csv.onchange=async()=>{const f=csv.files?.[0];csv.value='';if(!f)return;try{if(f.size>32*1024*1024)throw Error('32 MiB limit');const raw=await f.text();const preview=mergeCSV(structuredClone(ctx.state),raw);if(!preview.added){status('data',w('没有新记录；相同会话已跳过。','No new sessions; duplicates skipped.','追加なし。同じ記録はスキップしました。'));return}if(!confirm(w('合并会话？不替换现有数据。','Merge sessions without replacing existing data?','既存の記録を残して追加しますか？')+' +'+preview.added+' / '+preview.skipped+' '+w('重复','duplicates','重複')))return;await ctx.mutate(s=>{mergeCSV(s,raw)},'import');status('data',w('CSV 已合并。','CSV merged.','CSV を追加しました。'))}catch(e){status('data',w('未导入：','Nothing imported: ','追加しませんでした：')+String(e))}};
+  data.append(button(w('合并本应用 CSV','Merge app CSV','アプリの CSV を追加'),()=>csv.click()),csv);
   data.parentElement!.append(output('data'));
   const reset = section(page,w('重置学习空间','Reset Learning Space','学習スペースの初期化'),w('移除自建计划、任务和计时记录，恢复默认设置。不会清除假名练习或其他站点数据。','Remove custom plans, tasks and sessions and restore defaults. Kana practice and other site data are not affected.','独自の計画・タスク・学習記録を削除し、初期設定に戻します。かな練習などの他のデータは削除しません。'));
   reset.className='ls-settings-actions'; reset.append(button(w('清除学习空间数据…','Clear Learning Space data…','学習データを消去…'),async()=>{

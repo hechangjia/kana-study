@@ -1,0 +1,21 @@
+.lib-panel { display: grid; gap: 1rem; }
+.lib-panel .lt-heading, .lib-panel :is(h2,h3,p,ul) { margin: 0; }
+.lib-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .7rem 1rem; }
+.lib-filters .lt-field:first-child { flex: 1 1 15rem; }
+.lib-filters .lt-field { min-width: 0; }
+.lib-filters input[type=search] { width: 100%; }
+.lib-panel .lib-check, .lt-dialog .lib-check { display: flex; align-items: center; gap: .45rem; }
+.lib-count, .lib-meta { color: var(--muted); font-size: .86rem; }
+.lib-list, .lib-tags { list-style: none; padding: 0; }
+.lib-list { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,18rem),1fr)); gap: .75rem; }
+.lib-card { min-width: 0; border: 1px solid var(--line); border-radius: .75rem; padding: 1rem; display: flex; flex-direction: column; gap: .7rem; overflow-wrap: anywhere; }
+.lib-card .lt-actions { margin-top: auto; }
+.lib-description { display: grid; gap: .5rem; overflow-wrap: anywhere; }
+.lib-notes { white-space: pre-wrap; margin: 0; }
+.lib-card .lib-notes { max-height: 9em; overflow: auto; }
+.lib-meta, .lib-tags, .lib-shortcut { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; }
+.lib-meta progress { width: 4rem; height: .5rem; accent-color: var(--accent); }
+.lib-tags { margin: 0; }
+.lib-tags li { background: var(--tint); color: var(--ink); border-radius: .35rem; padding: .08rem .5rem; font-size: .85rem; max-width: 100%; }
+.lib-shortcuts { border-top: 1px solid var(--line); padding-top: 1rem; display: grid; gap: .6rem; }
+.lib-shortcut { justify-content: space-between; }

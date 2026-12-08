@@ -71,7 +71,7 @@ test('shortcuts, clock preference, task duration and focus-only full screen',asy
 test('two app tabs racing a restored deadline commit one IndexedDB session and alert once',async t=>{
   const dir=fileURLToPath(new URL('..',import.meta.url));
   // Bundle in memory: exercise the real app + Store, without a server, dist or personal data.
-  const app=await build({absWorkingDir:dir,entryPoints:['src/main.ts'],bundle:true,outdir:'timer-ui-test',write:false,define:{'import.meta.env.PROD':'false'}});
+  const app=await build({absWorkingDir:dir,entryPoints:['src/main.ts'],bundle:true,outdir:'timer-ui-test',write:false,define:{'import.meta.env.PROD':'false','import.meta.env.DEV':'false'}});
   const {readFile}=await import('node:fs/promises');
   const html=(await readFile(new URL('../index.html',import.meta.url),'utf8')).replace('/src/main.ts','/main.js').replace('</head>','<link rel="stylesheet" href="/main.css"></head>');
   const context=await browser.newContext();t.after(()=>context.close());

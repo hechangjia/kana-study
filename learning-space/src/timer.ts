@@ -1,5 +1,6 @@
 import { begin, elapsed, finish, pause, resume, type Context, type State, type Timer } from './model';
 import './timer.css';
+import { focusDisplay, paintFocusFace } from './focus-display';
 import {continueFrom} from './rhythm';
 
 const MIN = 60_000, AWAY = 4 * 60 * MIN;
@@ -140,11 +141,13 @@ function observe(ctx: Context,now: number) {
 }
 const chooseTasks = (ctx: Context) => ctx.state.tasks.filter(t=>t.planId===ctx.state.prefs.planId && t.day===ctx.day);
 function chooseMode(next: Mode) { mode=next; sync(current); }
+let display: ReturnType<typeof focusDisplay>|undefined;
 function openFocus() {
   if(dialog) return;
   dialog=element('dialog','tm-focus'); dialog.dataset.noI18n=''; dialog.setAttribute('aria-label',tr(current,'focus')); document.body.append(dialog);
-  const d=dialog;
+  const d=dialog; display=focusDisplay(d);
   d.onclose=()=>{
+    display?.close();display=undefined;
     d.remove(); dialog=undefined; focusKey='';
     if(ownsFullscreen && document.fullscreenElement) void document.exitFullscreen().catch(()=>{});
     ownsFullscreen=false; panel?.querySelector<HTMLButtonElement>('[data-tm-key="focus"]')?.focus();
@@ -204,7 +207,8 @@ function draw(ctx: Context,host: HTMLElement,focus: boolean) {
   const t=ctx.state.active, clock=mode==='clock', body=element('div','tm-body');
   const header=element('div','tm-head'); header.append(element('h2','',tr(ctx,focus?'focus':'title')));
   if(focus) {
-    header.append(btn(tr(ctx,document.fullscreenElement?'exitFull':'full'),()=>void toggleFullscreen(),'full'),btn(tr(ctx,'close'),()=>dialog?.close(),'close'));
+    if(document.fullscreenEnabled) header.append(btn(tr(ctx,document.fullscreenElement?'exitFull':'full'),()=>void toggleFullscreen(),'full'));
+    header.append(btn(tr(ctx,'close'),()=>dialog?.close(),'close'));
   } else header.append(btn(tr(ctx,'focus'),openFocus,'focus'));
   if(!focus) {
     const modes=element('div','tm-modes'); modes.setAttribute('role','group');modes.setAttribute('aria-label',tr(ctx,'title'));
@@ -226,6 +230,7 @@ function draw(ctx: Context,host: HTMLElement,focus: boolean) {
   const status=element('p','tm-status',notice);status.setAttribute('role','status'); body.append(status);
   const oldFocus=host.contains(document.activeElement) ? (document.activeElement as HTMLElement)?.dataset.tmKey : undefined;
   host.replaceChildren(header,body);
+  if(focus && display) host.append(display.controls(ctx.state.prefs.lang));
   if(oldFocus) host.querySelector<HTMLElement>(`[data-tm-key="${CSS.escape(oldFocus)}"]:not(:disabled)`)?.focus();
   if(focus && dialog?.open && !dialog.contains(document.activeElement)) dialog.focus();
 }
@@ -237,7 +242,9 @@ function paint(ctx: Context,now: number) {
   const display=clock ? `${pad(ctx.state.prefs.clock12?(h%12||12):h)}:${pad(date.getMinutes())}:${pad(date.getSeconds())}` : mode==='countdown' ? duration(t && t.limitMs!==null?t.limitMs-used:(Number(minutes)||0)*MIN,true) : duration(used);
   const caption=clock ? `${ctx.state.prefs.clock12?(h<12?'AM · ':'PM · '):''}${dateFormat.format(date)}` : tr(ctx,t?(t.since===null?'paused':'running'):'ready');
   for(const host of [panel,dialog]) if(host?.isConnected) {
-    setText(host.querySelector('.tm-face'),display);setText(host.querySelector('.tm-caption'),caption);
+    const face=host.querySelector<HTMLElement>('.tm-face');
+    if(face && host===dialog) paintFocusFace(face,display);else setText(face,display);
+    setText(host.querySelector('.tm-caption'),caption);
     const p=host.querySelector('progress');if(p && p.value!==Math.min(used,p.max)) p.value=used;
   }
 }
@@ -276,8 +283,22 @@ export function renderTimer(root: HTMLElement,ctx: Context): void {
   if(panel.parentElement!==root) root.replaceChildren(panel);
   sync(ctx);
 }
+// i18n owns render-time titles on every route. Capture its latest title on the
+// next tick, and never restore over a title that another view already replaced.
+let baseTitle='', borrowedTitle:string|undefined;
+function updateTabTitle(ctx:Context,t:Timer|null,now:number){
+  if(!t){
+    if(borrowedTitle!==undefined && document.title===borrowedTitle) document.title=baseTitle;
+    borrowedTitle=undefined;return;
+  }
+  if(document.title!==borrowedTitle)baseTitle=document.title;
+  const used=elapsed(t,now), time=t.limitMs===null?duration(used):duration(t.limitMs-used,true);
+  borrowedTitle=`${time} · ${tr(ctx,t.since===null?'paused':'running')} · ${baseTitle}`;
+  if(document.title!==borrowedTitle)document.title=borrowedTitle;
+}
 export function tickTimer(ctx: Context): void {
   const contextChanged=current!==ctx; current=ctx; const t=ctx.state.active, now=Date.now();
+  updateTabTitle(ctx,t,now);
   if(t && due(t,now)) reconcile(ctx,t);
   const oldReview=reviewId,oldId=activeId; observe(ctx,now);
   if(contextChanged || oldReview!==reviewId || oldId!==activeId) sync(ctx);else paint(ctx,now);

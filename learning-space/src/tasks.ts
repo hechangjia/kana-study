@@ -1,39 +1,14 @@
-import type { Context, State, Task, Template } from './model';
+import type { Context, Resource, State, Task, Template } from './model';
+import { requireActivePlan } from './library-data';
+import { resourceLink } from './library-links';
 import './tasks.css';
 
-type Text = (en: string, zh: string, ja: string) => string;
-const words =
-  (ctx: Context): Text =>
-  (en, zh, ja) =>
-    ({ en, zh, ja })[ctx.state.prefs.lang] ?? en;
-const uid = () => crypto.randomUUID();
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text?: string) {
-  const node = document.createElement(tag);
-  if (cls) node.className = cls;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-function button(label: string, click: () => void, cls = '') {
-  const b = el('button', cls, label);
-  b.type = 'button';
-  b.addEventListener('click', click);
-  return b;
-}
-function input(type: string, value = '') {
-  const i = el('input');
-  i.type = type;
-  i.value = value;
-  return i;
-}
+import { type Text, words, uid, el, button, input, field, panel, rememberFocus, modal, confirmRemove } from './library-controls';
+
 function nameInput(value = '') {
   const i = input('text', value);
   i.required = true;
   return i;
-}
-function field(label: string, control: HTMLElement) {
-  const l = el('label', 'lt-field');
-  l.append(el('span', '', label), control);
-  return l;
 }
 function options(rows: { id: string; name: string }[], selected?: string) {
   const select = el('select');
@@ -86,104 +61,6 @@ function catMark(cat: State['categories'][number] | undefined) {
   if (cat) dot.style.backgroundColor = cat.color;
   dot.setAttribute('aria-hidden', 'true');
   return dot;
-}
-function panel(root: HTMLElement, name: string) {
-  const p = el('section', 'lt-module ' + name);
-  p.dataset.noI18n = '';
-  root.replaceChildren(p);
-  return p;
-}
-// Locate the same control after the shell swaps rows. Never steal focus from another panel.
-function rememberFocus(host: HTMLElement) {
-  const active = document.activeElement;
-  if (!(active instanceof HTMLElement) || !host.contains(active)) return () => {};
-  const scope = active.closest<HTMLElement>('[data-id]') ?? host;
-  const selector = 'button,input,select,summary';
-  const peers = (target: HTMLElement) =>
-    Array.from(target.querySelectorAll<HTMLElement>(selector)).filter(
-      (x) => x.tagName === active.tagName && (x.tagName !== 'BUTTON' || x.textContent === active.textContent),
-    );
-  const index = peers(scope).indexOf(active),
-    id = scope.dataset.id;
-  return () => {
-    if (!host.isConnected || (document.activeElement !== document.body && document.activeElement !== active))
-      return;
-    const place = id
-      ? Array.from(host.querySelectorAll<HTMLElement>('[data-id]')).find((x) => x.dataset.id === id)
-      : host;
-    const wanted = place && peers(place)[index];
-    const next =
-      wanted && !wanted.matches(':disabled')
-        ? wanted
-        : host.querySelector<HTMLElement>('input:not(:disabled),select:not(:disabled),button:not(:disabled)');
-    next?.focus({ preventScroll: true });
-  };
-}
-function modal(
-  ctx: Context,
-  title: string,
-  fields: HTMLElement[],
-  submit: string,
-  save: () => Promise<void>,
-) {
-  const host = document.activeElement?.closest('.lt-module')?.parentElement,
-    restore = host ? rememberFocus(host) : () => {};
-  const w = words(ctx),
-    d = el('dialog', 'lt-module lt-dialog'),
-    f = el('form', 'lt-form');
-  const h = el('h2', '', title);
-  h.id = uid();
-  d.setAttribute('aria-labelledby', h.id);
-  const error = el('p', 'lt-error');
-  error.setAttribute('role', 'alert');
-  const cancel = button(w('Cancel', '取消', 'キャンセル'), () => d.close());
-  const ok = el('button', 'lt-primary', submit);
-  ok.type = 'submit';
-  const footer = el('footer', 'lt-actions');
-  footer.append(cancel, ok);
-  f.append(h, ...fields, error, footer);
-  d.append(f);
-  d.dataset.noI18n = '';
-  document.body.append(d);
-  d.addEventListener(
-    'close',
-    () => {
-      d.remove();
-      restore();
-    },
-    { once: true },
-  );
-  d.showModal();
-  let busy = false;
-  f.onsubmit = async (e) => {
-    e.preventDefault();
-    if (busy) return;
-    busy = true;
-    ok.disabled = cancel.disabled = true;
-    try {
-      await save();
-      d.close();
-    } catch (err) {
-      error.textContent = err instanceof Error ? err.message : String(err);
-    } finally {
-      busy = false;
-      ok.disabled = cancel.disabled = false;
-    }
-  };
-  d.oncancel = (e) => {
-    if (busy) e.preventDefault();
-  };
-  return d;
-}
-function confirmRemove(ctx: Context, name: string, fn: (s: State) => void) {
-  const w = words(ctx);
-  modal(
-    ctx,
-    w('Delete', '删除', '削除') + ' “' + name + '”?',
-    [el('p', '', w('This cannot be undone.', '删除后无法撤销。', 'この操作は取り消せません。'))],
-    w('Delete', '删除', '削除'),
-    () => ctx.mutate(fn),
-  );
 }
 function tomorrow(day: string) {
   const d = new Date(day + 'T00:00:00Z');
@@ -258,7 +135,7 @@ function editor(
 ) {
   const w = words(ctx),
     isTask = mode === 'task',
-    sourceTask = row && 'day' in row ? row : undefined;
+    sourceTask = row && 'day' in row ? structuredClone(row) : undefined;
   const id = asTemplate ? undefined : row?.id,
     name = nameInput(row?.name),
     minutes = minutesInput(row?.minutes ?? 25),
@@ -270,6 +147,7 @@ function editor(
   ];
   const notes = el('textarea'),
     subs = el('textarea');
+  const links = new Map<string, HTMLInputElement>();
   const checked = new Map<number, HTMLInputElement>();
   if (sourceTask && !asTemplate && hasHistory(ctx.state, sourceTask.id)) {
     cat.disabled = true;
@@ -292,6 +170,16 @@ function editor(
       field(w('Notes', '备注', 'メモ'), notes),
       field(w('Subtasks · one per line', '子任务 · 每行一项', 'サブタスク（1行に1件）'), subs),
     );
+    const picker = el('fieldset', 'lt-resource-picker');
+    picker.append(el('legend', '', w('Linked resources', '关联资源', '関連資料')));
+    for (const r of ctx.state.resources ?? []) {
+      if (r.planId !== planId) continue;
+      const c = input('checkbox'); c.checked = sourceTask?.resourceIds?.includes(r.id) ?? false;
+      const label = el('label'); label.append(c, el('span', '', r.title));
+      picker.append(label); links.set(r.id, c);
+    }
+    if (!links.size) picker.append(el('small', 'lt-muted', w('Add resources to this plan in the library first.', '请先在资源库中为此计划添加资源。', 'まずライブラリでこのプランに資料を追加してください。')));
+    fields.push(picker);
   } else {
     const days = el('fieldset', 'lt-days');
     days.append(el('legend', '', w('Repeat on', '重复日期', '繰り返す曜日')));
@@ -319,13 +207,17 @@ function editor(
       catId: cat.value,
       planId,
     };
+    const resourceIds = [...links].filter(([,c]) => c.checked).map(([id]) => id);
     const days = [...checked].filter(([, c]) => c.checked).map(([n]) => n);
     if (!isTask && !days.length)
       throw Error(w('Select at least one weekday.', '请至少选择一天。', '曜日を1つ以上選んでください。'));
     await ctx.mutate((s) => {
       refs(s, planId, cat.value, w);
       if (isTask) {
-        const data = { ...values, notes: notes.value.trim(), subs: parseSubs(subs.value) };
+        requireActivePlan(s, planId, w);
+        const available = new Set((s.resources ?? []).filter(r => r.planId === planId).map(r => r.id));
+        if (resourceIds.some(id => !available.has(id))) throw Error(w('A selected resource is no longer available. Reopen the editor.', '所选资源已变动，请重新打开任务编辑器。', '選択した資料が見つかりません。開き直してください。'));
+        const data = { ...values, ...(resourceIds.length ? {resourceIds} : {}), notes: notes.value.trim(), subs: parseSubs(subs.value) };
         if (sourceTask && id) {
           const t = taskIn(s, sourceTask, w);
           if (
@@ -333,6 +225,7 @@ function editor(
             t.minutes !== sourceTask.minutes ||
             t.catId !== sourceTask.catId ||
             t.notes !== sourceTask.notes ||
+            JSON.stringify(t.resourceIds ?? []) !== JSON.stringify(sourceTask.resourceIds ?? []) ||
             JSON.stringify(t.subs) !== JSON.stringify(sourceTask.subs)
           )
             throw Error(
@@ -351,6 +244,7 @@ function editor(
               ),
             );
           Object.assign(t, data);
+          if (!resourceIds.length) delete t.resourceIds;
         } else s.tasks.push({ ...data, id: uid(), day: ctx.day, done: false });
       } else if (id) {
         Object.assign(
@@ -445,7 +339,7 @@ function playIcon() {
   svg.append(path);
   return svg;
 }
-function taskRow(ctx: Context, t: Task, index: number, total: number, logged: number) {
+function taskRow(ctx: Context, t: Task, index: number, total: number, logged: number, resources: Map<string, Resource>) {
   const w = words(ctx),
     s = ctx.state,
     cat = s.categories.find((c) => c.id === t.catId),
@@ -513,6 +407,12 @@ function taskRow(ctx: Context, t: Task, index: number, total: number, logged: nu
         (logged % 60000 ? ' ' + Math.floor((logged % 60000) / 1000) + ' ' + w('sec', '秒', '秒') : ''),
     ),
   );
+  const links = el('ul', 'lt-resource-links');
+  for (const id of t.resourceIds ?? []) {
+    const r = resources.get(id);
+    if (r) { const li = el('li'); li.append(resourceLink(ctx, r)); links.append(li); }
+  }
+  if (links.childElementCount) body.append(el('h4', '', w('Linked resources', '关联资源', '関連資料')), links);
   if (t.notes) body.append(el('p', 'lt-notes', t.notes));
   t.subs.forEach((sub, n) => {
     const l = el('label', 'lt-sub'),
@@ -551,7 +451,7 @@ function taskRow(ctx: Context, t: Task, index: number, total: number, logged: nu
   const copy = button(w('Copy', '复制', 'コピー'), () =>
     write(ctx, (st) => {
       const src = taskIn(st, t, w);
-      st.tasks.push({ ...src, id: uid(), done: false, subs: src.subs.map((x) => ({ ...x, done: false })) });
+      st.tasks.push({ ...src, ...(src.resourceIds && {resourceIds: [...src.resourceIds]}), id: uid(), done: false, subs: src.subs.map((x) => ({ ...x, done: false })) });
     }),
   );
   const move = button(w('Move to tomorrow', '移至明天', '翌日に移動'), () =>
@@ -708,7 +608,8 @@ export function renderTasks(root: HTMLElement, ctx: Context): void {
         (logged.get(session.taskId) ?? 0) + session.intervals.reduce((n, [a, b]) => n + b - a, 0),
       );
   }
-  rows.forEach((t, i) => list.append(taskRow(ctx, t, i, rows.length, logged.get(t.id) ?? 0)));
+  const resources = new Map((s.resources ?? []).filter(r => r.planId === p).map(r => [r.id, r]));
+  rows.forEach((t, i) => list.append(taskRow(ctx, t, i, rows.length, logged.get(t.id) ?? 0, resources)));
   ui.append(
     rows.length
       ? list
@@ -768,6 +669,7 @@ function namedEditor(ctx: Context, kind: 'plan' | 'category', id?: string) {
 function planProtected(s: State, id: string) {
   return (
     s.plans.length <= 1 ||
+    s.resources?.some(r => r.planId === id) ||
     s.tasks.some((t) => t.planId === id) ||
     s.templates.some((t) => t.planId === id) ||
     s.sessions.some((x) => x.planId === id) ||
@@ -818,9 +720,9 @@ export function renderPlans(root: HTMLElement, ctx: Context): void {
   );
   const controls = el('div', 'lt-actions');
   const protectedPlan = w(
-    'Keep at least one plan. Only empty plans without time records can be deleted.',
-    '至少保留一个计划。只能删除没有任务、模板和计时记录的空计划。',
-    'プランは1つ以上必要です。タスク・テンプレート・記録のないプランのみ削除できます。',
+    'Keep at least one plan. Remove tasks, templates and resources first; plans with time records cannot be deleted.',
+    '至少保留一个计划。只能删除没有任务、模板、资源和计时记录的空计划。',
+    'プランは1つ以上必要です。タスク・テンプレート・資料・記録のないプランのみ削除できます。',
   );
   const remove = button(w('Delete plan', '删除计划', 'プランを削除'), () =>
     confirmRemove(ctx, plan.name, (st) => {

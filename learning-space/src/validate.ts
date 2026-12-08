@@ -1,4 +1,5 @@
-import { pause, type Preferences, type State } from './model.ts';
+import {safeResourceUrl} from './library-data.ts';
+import { defaultLayout, pause, type Preferences, type State } from './model.ts';
 
 type Row = Record<string, unknown>;
 // A v1 backup has only known own fields; never copy arbitrary JSON keys into live state.
@@ -47,7 +48,7 @@ function spans(v: unknown): v is [number, number][] {
   });
 }
 export function validState(v: unknown): v is State {
-  if (!fields(v, 'version plans categories templates tasks sessions active materialized prefs') || v.version !== 1) return false;
+  if (!fields(v, 'version plans categories templates tasks sessions active materialized prefs resources journal layout') || v.version !== 2) return false;
   const plans = new Set<string>(), cats = new Set<string>(), tasks = new Set<string>(), sessions = new Set<string>();
   const refs = (r: Row) => text(r.planId) && plans.has(r.planId) && text(r.catId) && cats.has(r.catId);
   const planned = (r: Row) => refs(r) && integer(r.minutes, 1, 1440);
@@ -55,8 +56,15 @@ export function validState(v: unknown): v is State {
       !cats.has('free') || !validPreferences(v.prefs, plans)) return false;
   if (!identified(v.templates, 'id name planId catId minutes weekdays', r => planned(r) && Array.isArray(r.weekdays) &&
       list(r.weekdays, n => integer(n, 0, 6)) && new Set(r.weekdays).size === r.weekdays.length)) return false;
-  if (!identified(v.tasks, 'id name planId catId minutes day done notes subs', r => planned(r) && day(r.day) && flag(r.done) &&
-      typeof r.notes === 'string' && list(r.subs, sub => fields(sub, 'name done') && text(sub.name) && flag(sub.done)), tasks)) return false;
+  const res=new Map<string,string>(),dates=new Set<string>();
+  const strings=(x:unknown,max:number,len:number)=>Array.isArray(x)&&x.length<=max&&new Set(x).size===x.length&&x.every(n=>text(n)&&n.length<=len);
+  if (!list(v.resources,r=>{if(!fields(r,'id title url type notes tags planId progress favorite')||!text(r.id)||res.has(r.id)||!text(r.planId)||!plans.has(r.planId)||!text(r.title)||r.title.length>300||typeof r.url!=='string'||r.url.length>4000||!['book','textbook','audiobook','podcast','anime','manga','video','website','github','other'].includes(String(r.type))||typeof r.notes!=='string'||r.notes.length>12000||!strings(r.tags,40,100)||!integer(r.progress,0,100)||!flag(r.favorite))return false;
+    if(safeResourceUrl(r.url)===null)return false;res.set(r.id,r.planId);return true}))return false;
+  if(!list(v.journal,j=>{if(!fields(j,'day body tags')||!text(j.day)||!day(j.day)||dates.has(j.day)||typeof j.body!=='string'||!strings(j.tags,40,100))return false;dates.add(j.day);return true}))return false;
+  const layout=v.layout, keys=defaultLayout().order;
+  if(!fields(layout,'order hidden density home restDays')||!Array.isArray(layout.order)||layout.order.length!==keys.length||new Set(layout.order).size!==keys.length||!layout.order.every(x=>keys.includes(x))||!Array.isArray(layout.hidden)||new Set(layout.hidden).size!==layout.hidden.length||!layout.hidden.every(x=>keys.includes(x))||!['compact','comfortable'].includes(String(layout.density))||!['today','plans','history','journal','settings','library'].includes(String(layout.home))||!Array.isArray(layout.restDays)||!layout.restDays.every(n=>integer(n,0,6))||new Set(layout.restDays).size!==layout.restDays.length)return false;
+  if (!list(v.tasks,row=>{if(!row||typeof row!=='object')return false;const {resourceIds,...r}=row as Row;
+    return (resourceIds===undefined||(Array.isArray(resourceIds)&&new Set(resourceIds).size===resourceIds.length&&resourceIds.every(id=>text(id)&&res.get(id)===r.planId))) && identified([r], 'id name planId catId minutes day done notes subs', r => planned(r) && day(r.day) && flag(r.done) && typeof r.notes === 'string' && list(r.subs, sub => fields(sub, 'name done') && text(sub.name) && flag(sub.done)), tasks)}))return false;
   const session = (r: Row) => refs(r) && (r.taskId === null || (text(r.taskId) && tasks.has(r.taskId))) && spans(r.intervals);
   const base = 'id name planId catId taskId intervals';
   if (!list(v.sessions, row => {
@@ -83,9 +91,13 @@ export function backupJSON(state: State, now = Date.now()): string {
   if (copy.active) pause(copy, copy.active.id, now);
   return JSON.stringify(copy, null, 2);
 }
+export function migrate(v:unknown):State {
+  const candidate=fields(v,'version plans categories templates tasks sessions active materialized prefs')&&v.version===1?{...v,version:2,resources:[],journal:[],layout:defaultLayout()}:v;
+  if(!validState(candidate))throw Error('无法识别或校验学习空间数据；原记录未改动。');
+  return structuredClone(candidate);
+}
 export function parseBackup(source: string): State {
-  const data: unknown = JSON.parse(source.replace(/^\uFEFF/, ''));
-  if (!validState(data)) throw new Error('Invalid Learning Space v1 backup');
+  const data = migrate(JSON.parse(source.replace(/^\uFEFF/, '')));
   // Older/external backups can have an open interval with no trusted export timestamp.
   if (data.active) data.active.since = null;
   return data;

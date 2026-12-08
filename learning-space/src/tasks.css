@@ -271,3 +271,8 @@
     padding: 0.35rem 0.5rem;
   }
 }
+.lt-resource-picker { min-width: 0; max-height: 13rem; overflow-y: auto; border: 1px solid var(--line); border-radius: .5rem; }
+.lt-dialog .lt-resource-picker label { display: flex; align-items: baseline; gap: .5rem; padding: .18rem 0; overflow-wrap: anywhere; }
+.lt-resource-links { margin: 0; padding-inline-start: 1.2rem; overflow-wrap: anywhere; }
+.lt-resource-links button { text-align: start; overflow-wrap: anywhere; }
+.lt-body h4:has(+ .lt-resource-links) { margin: .5rem 0 0; }

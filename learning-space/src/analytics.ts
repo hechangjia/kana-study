@@ -1,56 +1,17 @@
-import { dayKey, splitDays, type Context, type State } from './model.ts';
+import { dayKey, type Context, type State } from './model.ts';
 import './analytics.css';
 import {drawRhythm} from './rhythm-chart.ts';
 
+import {buildIndex, summarize, periodBounds, shift, noon, MIN, type Period, type Index} from './analytics-data.ts';
+import {reviewMarkup, adjacentCutoff} from './analytics-review.ts';
+import {words, timeText} from './analytics-copy.ts';
+export {buildIndex, summarize, periodBounds};
+export {reviewPeriod} from './analytics-review.ts';
 type Session = State['sessions'][number];
-type Task = State['tasks'][number];
 type Interval = [number, number];
-type Period = 'day' | 'week' | 'month' | 'year' | 'all';
 type Grain = 'day' | 'week' | 'month';
-type Mode = 'actual' | 'planned';
-const MIN = 60000;
-const noon = (day: string) => new Date(`${day}T12:00:00`);
-const shift = (day: string, days: number) => { const d = noon(day); d.setDate(d.getDate() + days); return dayKey(+d); };
-export function periodBounds(period: Period, day: string, weekStart: number): [string,string] {
-  const d = noon(day), y = day.slice(0,4), m = day.slice(0,7);
-  switch (period) {
-    case 'week': { const start = shift(day,-((d.getDay()-weekStart+7)%7)); return [start,shift(start,6)]; }
-    case 'month': d.setMonth(d.getMonth()+1,0); return [`${m}-01`,dayKey(+d)];
-    case 'year': return [`${y}-01-01`,`${y}-12-31`];
-    case 'all': return ['','\uffff'];
-    default: return [day,day];
-  }
-}
-type Totals = { actual:number; planned:number; count:number; done:number };
-const zero = ():Totals => ({actual:0,planned:0,count:0,done:0});
-type Daily = Totals & { cats:Map<string,Totals>; tasks:Task[]; sessions:{record:Session;ms:number}[] };
-type Index = Map<string,Daily>;
-function entry<K,V>(map: Map<K,V>, key:K, create:()=>V):V {
-  const known=map.get(key); if(known !== undefined) return known;
-  const v=create(); map.set(key,v); return v;
-}
-export function buildIndex(state: Pick<State,'sessions'|'tasks'>, plan='', cat=''):Index {
-  const ix:Index = new Map();
-  const daily = (day:string) => entry(ix,day,():Daily=>({...zero(),cats:new Map(),tasks:[],sessions:[]}));
-  const includes = (r:Task|Session) => (!plan || plan===r.planId) && (!cat || cat===r.catId);
-  for(const t of state.tasks) if(includes(t)) {
-    const d=daily(t.day); d.tasks.push(t);
-    for(const v of [d,entry(d.cats,t.catId,zero)]) {v.planned+=t.minutes*MIN; v.count++; if(t.done) v.done++;}
-  }
-  for(const s of state.sessions) if(includes(s)) for(const [day,ms] of splitDays(s.intervals)) if(ms>0) {
-    const d=daily(day); d.sessions.push({record:s,ms}); d.actual+=ms; entry(d.cats,s.catId,zero).actual+=ms;
-  }
-  return ix;
-}
-function accumulate(a:Totals,b:Totals){a.actual+=b.actual;a.planned+=b.planned;a.count+=b.count;a.done+=b.done;}
-export function summarize(ix:Index,start='',end='\uffff') {
-  const sum={...zero(),cats:new Map<string,Totals>(),active:0};
-  for(const [key,d] of ix) if(key>=start && key<=end) {
-    accumulate(sum,d); if(d.actual>0) sum.active++;
-    for(const [id,v] of d.cats) accumulate(entry(sum.cats,id,zero),v);
-  }
-  return sum;
-}
+type Metric = 'actual' | 'planned';
+type Mode = Metric | 'compare';
 export function streaks(ix:Index,today:string) {
   const days=[...ix].filter(([k,d])=>k<=today && d.actual>0).map(([k])=>k).sort();
   let previous='',run=0,longest=0;
@@ -98,24 +59,42 @@ const options=(entries:readonly (readonly [string,string])[],value:string)=>entr
 const names=(items:readonly {id:string;name:string}[]):[string,string][]=>items.map(i=>[i.id,i.name]);
 const pick=(key:string,label:string,opts:readonly (readonly [string,string])[],v:string)=>`<label class="an-pick"><span>${label}</span><select data-field="${key}">${options(opts,v)}</select></label>`;
 const periods=[['day','当日'],['week','本周'],['month','本月'],['year','本年'],['all','全部时间']] as const;
-type View={plan:string; defaultPlan:string; cat:string; year:number; day:string; anchor:string; today:string; period:Period; mode:Mode; grain:Grain; detail:boolean; slice:string|null};
+type View={plan:string; defaultPlan:string; cat:string; year:number; day:string; anchor:string; today:string; period:Period; mode:Mode; grain:Grain; detail:boolean; slice:string|null; review:"week"|"month"; drillPage:number};
 const views=new WeakMap<HTMLElement,Partial<Record<'dashboard'|'history',View>>>();
 function balance(state:State,ix:Index,v:View){
-  const [start,end]=periodBounds(v.period,v.anchor,state.prefs.weekStart), s=summarize(ix,start,end), total=s[v.mode];
-  const rows=[...s.cats].map(([id,t])=>{const c=state.categories.find(c=>c.id===id);return {id,t,name:c?.name||'未分类',col:color(c?.color)};}).sort((a,b)=>b.t[v.mode]-a.t[v.mode]);
-  let offset=0; const arcs=rows.map((r,i)=>{
-    if(!r.t[v.mode]) return ''; const share=100*r.t[v.mode]/total, gap=share<100?Math.min(1,share*.14):0;
-    const title=`${r.name}：${duration(r.t[v.mode])}（${Number(share.toFixed(1))}%）`;
-    const arc=`<circle class="an-arc" data-slice="${i}" cx="60" cy="60" r="48" pathLength="100" stroke="${r.col}" stroke-dasharray="${share-gap} ${100-share+gap}" stroke-dashoffset="${-offset-gap/2}" transform="rotate(-90 60 60)"><title>${esc(title)}</title></circle>`;
-    offset+=share; return arc;
-  }).join('');
-  const chosen=rows.find(r=>r.id===v.slice);
-  const gap=s.actual-s.planned;
-  return `<section class="an-section"><header><h2>学习时间分布</h2><div class="an-controls">${pick('period','统计范围',periods,v.period)}<div class="an-toggle" role="group" aria-label="时间分布">${(['actual','planned'] as const).map(k=>`<button type="button" data-mode="${k}" aria-pressed="${k===v.mode}">${k==='actual'?'实际':'计划'}</button>`).join('')}</div></div></header>
-    <div class="an-balance"><div class="an-ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="an-track" cx="60" cy="60" r="48"/>${arcs}</svg><div class="an-center"><small>${v.mode==='actual'?'实际学习':'计划学习'}</small><strong>${duration(total)}</strong></div></div>
-    <div class="an-legend">${rows.length?rows.map((r,i)=>`<button data-slice="${i}" data-cat="${esc(r.id)}" aria-pressed="${v.slice===r.id}"><i style="--sw:${r.col}"></i><span>${esc(r.name)}</span><b>${duration(r.t[v.mode])}</b><small>${total?Math.round(100*r.t[v.mode]/total):0}%</small></button>`).join(''):'<p class="an-muted">所选范围内没有计划或学习记录。</p>'}</div></div>
-    ${chosen?`<p class="an-note">${esc(chosen.name)}：实际 ${duration(chosen.t.actual)}，计划 ${duration(chosen.t.planned)}。</p>`:''}
+  const l=words(state),time=(ms:number)=>timeText(state,ms);
+  const [start,end]=periodBounds(v.period,v.anchor,state.prefs.weekStart), s=summarize(ix,start,end);
+  const modes:Metric[]=v.mode==='compare'?['planned','actual']:[v.mode];
+  const label=(m:Metric)=>m==='actual'?l('实际','Actual','実績'):l('计划','Planned','予定');
+  const order:Metric=v.mode==='planned'?'planned':'actual';
+  const rows=[...s.cats].map(([id,t])=>{const c=state.categories.find(c=>c.id===id);return {id,t,name:c?.name??l('未分类','Uncategorized','未分類'),col:color(c?.color)};}).sort((a,b)=>b.t[order]-a.t[order]);
+  const share=(n:number,d:number)=>d?`${Number((100*n/d).toFixed(1))}%`:'—';
+  function ring(m:Metric){
+    let offset=0;const arcs=rows.map((r,i)=>{
+      if(!r.t[m])return '';const pct=100*r.t[m]/s[m],gap=pct<100?Math.min(1,pct*.14):0;
+      const title=`${label(m)} · ${r.name}: ${time(r.t[m])} (${share(r.t[m],s[m])})`;
+      const arc=`<circle class="an-arc" data-slice="${i}" cx="60" cy="60" r="48" pathLength="100" stroke="${r.col}" stroke-dasharray="${pct-gap} ${100-pct+gap}" stroke-dashoffset="${-offset-gap/2}" transform="rotate(-90 60 60)"><title>${esc(title)}</title></circle>`;offset+=pct;return arc;
+    }).join('');
+    return `<div data-no-i18n class="an-ring" data-ring="${m}"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="an-track" cx="60" cy="60" r="48"/>${arcs}</svg><div class="an-center"><small>${m==='actual'?l('实际学习','Actual study time','実際の学習時間'):l('计划学习','Planned study time','予定学習時間')}</small><strong>${time(s[m])}</strong></div></div>`;
+  }
+  const chosen=rows.find(r=>r.id===v.slice),gap=s.actual-s.planned;
+  return `<section class="an-section"><header><h2>学习时间分布</h2><div class="an-controls">${pick('period','统计范围',periods,v.period)}<div class="an-toggle" role="group" aria-label="时间分布">${(['actual','planned','compare'] as const).map(k=>`<button data-no-i18n type="button" data-mode="${k}" aria-pressed="${k===v.mode}">${k==='compare'?l('对比','Compare','比較'):label(k)}</button>`).join('')}</div></div></header>
+    <div class="an-balance ${v.mode==='compare'?'an-compare':''}">${modes.map(ring).join('')}
+    <div class="an-legend" data-no-i18n>${rows.length?rows.map((r,i)=>`<button type="button" data-slice="${i}" data-cat="${esc(r.id)}" aria-expanded="${v.slice===r.id}"><i style="--sw:${r.col}"></i><span>${esc(r.name)}</span>${modes.map(m=>`<b>${modes.length===2?`<small>${label(m)}</small>`:''}${time(r.t[m])}</b><small>${share(r.t[m],s[m])}</small>`).join('')}</button>`).join(''):`<p class="an-muted">${l('所选范围内没有计划或学习记录。','No plans or study records in this period.','この期間には予定や学習記録がありません。')}</p>`}</div></div>
+    <p class="an-muted" data-no-i18n>${l('占比以各环的总时长为分母；— 表示没有分母。选择类别可查看该范围内的原始记录。','Shares use each ring’s own total; — means no denominator. Select a category to see its records for this period.','割合の分母は各リングの合計時間です。分母がない場合は — と表示します。カテゴリーを選ぶと期間内の記録を確認できます。')}</p>
+    ${chosen?drillMarkup(state,ix,v,chosen.id,chosen.name,start,end):''}
     <footer>计划 ${duration(s.planned)} <span>实际 ${duration(s.actual)}</span> <span>${gap===0?'差额为零':`${gap>0?'多于':'少于'}计划 ${duration(Math.abs(gap))}`}</span> <span>任务完成 ${s.done}/${s.count}${s.count?`（${Math.round(100*s.done/s.count)}%）`:''}</span></footer></section>`;
+}
+// A record crossing midnight contributes only its per-day portion within the selected range.
+function drillMarkup(state:State,ix:Index,v:View,cat:string,name:string,start:string,end:string){
+  const l=words(state),items:{day:string;name:string;ms:number;session?:string}[]=[];
+  for(const day of [...ix.keys()].filter(k=>k>=start&&k<=end).sort().reverse()){
+    const d=ix.get(day)!;
+    for(const {record,ms} of d.sessions)if(record.catId===cat)items.push({day,name:record.name,ms,session:record.id});
+    for(const t of d.tasks)if(t.catId===cat)items.push({day,name:t.name,ms:t.minutes*MIN});
+  }
+  const pageSize=20,page=Math.min(v.drillPage,Math.max(0,Math.ceil(items.length/pageSize)-1));
+  return `<section data-drill data-no-i18n class="an-drill"><h3 tabindex="-1">${l('类别明细','Category records','カテゴリーの記録')} · ${esc(name)}</h3><p>${start?`${start} – ${end}`:l('全部时间','All dates','全期間')} · ${items.length} ${l('条日期明细','dated entries','件の日別明細')}</p><ul class="an-list">${items.slice(page*pageSize,(page+1)*pageSize).map(r=>`<li><div><small>${r.day} · ${r.session?l('实际','Actual','実績'):l('计划','Planned','予定')}</small><b>${esc(r.name)}</b></div><strong>${timeText(state,r.ms)}</strong>${r.session?`<button type="button" data-edit="${esc(r.session)}" data-edit-day="${r.day}">${l('编辑','Edit','編集')}</button>`:''}</li>`).join('')}</ul>${items.length>pageSize?`<div class="an-controls"><button data-drill-page="${page-1}" ${page===0?'disabled':''}>${l('上一页','Previous page','前のページ')}</button>${page+1} / ${Math.ceil(items.length/pageSize)}<button data-drill-page="${page+1}" ${(page+1)*pageSize>=items.length?'disabled':''}>${l('下一页','Next page','次のページ')}</button></div>`:''}</section>`;
 }
 function heatmap(state:State,ix:Index,v:View){
   const first=`${v.year}-01-01`, last=`${v.year}-12-31`, offset=(noon(first).getDay()-state.prefs.weekStart+7)%7;
@@ -189,7 +168,7 @@ function editor(host:HTMLElement,ctx:Context,v:View,record:Session|undefined,sav
 function render(root:HTMLElement,ctx:Context,page:'history'|'dashboard') {
   const history=page==='history', {state,day}=ctx;
   const pages=entryView(root);
-  const v=pages[page]??={plan:state.prefs.planId,defaultPlan:state.prefs.planId,cat:'',year:+day.slice(0,4),day,anchor:day,today:day,period:'day',mode:!history && !state.sessions.some(r=>r.planId===state.prefs.planId && r.intervals.some(([a,b])=>b>a))?'planned':'actual',grain:'day',detail:false,slice:null};
+  const v=pages[page]??={plan:state.prefs.planId,defaultPlan:state.prefs.planId,cat:'',year:+day.slice(0,4),day,anchor:day,today:day,period:'day',mode:!history && !state.sessions.some(r=>r.planId===state.prefs.planId && r.intervals.some(([a,b])=>b>a))?'planned':'actual',grain:'day',detail:false,slice:null,review:"week",drillPage:0};
   if(v.defaultPlan!==state.prefs.planId){v.defaultPlan=state.prefs.planId;v.plan=state.prefs.planId;}
   if(v.plan&&!state.plans.some(p=>p.id===v.plan))v.plan=state.prefs.planId;
   if(v.cat&&!state.categories.some(c=>c.id===v.cat))v.cat='';
@@ -199,11 +178,11 @@ function render(root:HTMLElement,ctx:Context,page:'history'|'dashboard') {
   const old=root.querySelector(':scope > .an-view'); if(old) old.replaceWith(pane); else root.replaceChildren(pane);
   function paint(){
     const sc=pane.querySelector('.an-scroll')?.scrollLeft??0;
-    pane.innerHTML=`<div class="an-filters"><div class="an-controls">${pick('plan','学习计划',[['','全部计划'],...names(state.plans)],v.plan)}${pick('cat','学习类别',[['','全部类别'],...names(state.categories)],v.cat)}${history?`<label class="an-pick"><span>查看日期</span><input type="date" data-field="anchor" value="${v.anchor}" min="1970-01-01" max="9999-12-31"></label>`:''}</div></div>${history?'<section data-rhythm></section>':''}${balance(state,index,v)}${history?trend(state,index,v):heatmap(state,index,v)}${details(index,state,v,history)}<p class="an-error" role="alert"></p>`;
+    pane.innerHTML=`<div class="an-filters"><div class="an-controls">${pick('plan','学习计划',[['','全部计划'],...names(state.plans)],v.plan)}${pick('cat','学习类别',[['','全部类别'],...names(state.categories)],v.cat)}<label class="an-pick"><span>查看日期</span><input type="date" data-field="anchor" value="${v.anchor}" min="1970-01-01" max="9999-12-31"></label></div></div>${history?reviewMarkup(state,index,v.review,v.anchor,day)+'<section data-rhythm></section>':''}${balance(state,index,v)}${history?trend(state,index,v):heatmap(state,index,v)}${details(index,state,v,history)}<p class="an-error" role="alert"></p>`;
     if(history)drawRhythm(pane.querySelector<HTMLElement>('[data-rhythm]')!,state,v.day,v.plan,v.cat,selectDay);
     const scroll=pane.querySelector('.an-scroll'); if(scroll) scroll.scrollLeft=sc;
   }
-  function selectDay(d:string){v.day=d;v.detail=true;if(history)v.anchor=d;v.year=+d.slice(0,4);paint();pane.querySelector<HTMLElement>('[data-detail] h2')?.focus();}
+  function selectDay(d:string){v.day=d;v.detail=true;v.anchor=d;v.drillPage=0;v.year=+d.slice(0,4);paint();pane.querySelector<HTMLElement>('[data-detail] h2')?.focus();}
   async function save(fn:(s:State)=>void){
     let changed:State|undefined;await ctx.mutate(s=>{fn(s);changed=s;});
     // The application normally renders from its newly committed state in mutate.
@@ -212,18 +191,21 @@ function render(root:HTMLElement,ctx:Context,page:'history'|'dashboard') {
   }
   pane.onchange=e=>{const el=e.target;if(!(el instanceof HTMLSelectElement || el instanceof HTMLInputElement))return;
     const key=el.dataset.field,val=el.value;
+    if(key==='reviewDate'){if(el.value&&el.checkValidity()){v.day=v.anchor=val;v.year=+val.slice(0,4);v.drillPage=0;paint();pane.querySelector<HTMLElement>('[data-field=reviewDate]')?.focus({preventScroll:true});}return;}
     if(key==='anchor'||key==='recordDay'){if(/^\d{4}-\d{2}-\d{2}$/.test(val)&&el.checkValidity())selectDay(val);return;}
     if(key==='plan'||key==='cat'){v[key]=val;v.slice=null;render(root,ctx,page);}
-    else{switch(key){case 'year':v.year=+val;break;case 'period':v.period=val as Period;v.slice=null;break;case 'grain':v.grain=val as Grain;break;default:return;}paint();}
+    else{switch(key){case 'year':v.year=+val;break;case 'period':v.period=val as Period;v.slice=null;break;case 'review':v.review=val as View['review'];break;case 'grain':v.grain=val as Grain;break;default:return;}paint();}
     root.querySelector<HTMLElement>(`.an-view [data-field="${key}"]`)?.focus({preventScroll:true});
   };
   pane.onclick=async e=>{const el=(e.target as Element)?.closest<HTMLElement>('button,[data-slice]');if(!el)return;
+    if(el.dataset.reviewStep){const next=adjacentCutoff(v.review,v.anchor,state.prefs.weekStart,Number(el.dataset.reviewStep)===1?1:-1);v.day=v.anchor=next>day?day:next;v.year=+v.day.slice(0,4);v.drillPage=0;paint();pane.querySelector<HTMLElement>('[data-field=reviewDate]')?.focus({preventScroll:true});return;}
+    if(el.dataset.drillPage!==undefined){v.drillPage=Number(el.dataset.drillPage);paint();pane.querySelector<HTMLElement>('[data-drill] h3')?.focus();return;}
     if(el.dataset.mode){v.mode=el.dataset.mode as Mode;v.slice=null;paint();pane.querySelector<HTMLElement>(`[data-mode="${v.mode}"]`)?.focus({preventScroll:true});return;}
-    if(el.dataset.slice!==undefined){const i=Number(el.dataset.slice), cat=pane.querySelector<HTMLElement>(`.an-legend [data-slice="${i}"]`)?.dataset.cat;v.slice=cat===v.slice?null:cat??null;paint();pane.querySelector<HTMLElement>(`.an-legend [data-slice="${i}"]`)?.focus({preventScroll:true});return;}
+    if(el.dataset.slice!==undefined){const i=Number(el.dataset.slice), cat=pane.querySelector<HTMLElement>(`.an-legend [data-slice="${i}"]`)?.dataset.cat;v.drillPage=0;v.slice=cat===v.slice?null:cat??null;paint();(pane.querySelector<HTMLElement>('[data-drill] h3')??pane.querySelector<HTMLElement>(`.an-legend [data-slice="${i}"]`))?.focus();return;}
     if(el.dataset.day||el.dataset.bucket){if(el.dataset.bucket){v.period=v.grain;v.slice=null;}selectDay((el.dataset.day||el.dataset.bucket)!);return;}
     if(el.hasAttribute('data-add')){editor(root,ctx,v,undefined,save);return;}
     const id=el.dataset.edit??el.dataset.delete;if(!id)return;const rec=state.sessions.find(r=>r.id===id);if(!rec)return;
-    if(el.hasAttribute('data-edit')){editor(root,ctx,v,rec,save);return;}
+    if(el.hasAttribute('data-edit')){editor(root,ctx,{...v,day:el.dataset.editDay??v.day},rec,save);return;}
     if(!window.confirm(`删除「${rec.name}」的整条学习会话？所有日期内的相关时段都会被移除。`))return;
     const snapshot=JSON.stringify(rec);try{await save(s=>{const i=s.sessions.findIndex(r=>r.id===id);if(i<0||JSON.stringify(s.sessions[i])!==snapshot)throw Error('这条记录已变更，请重新查看。');s.sessions.splice(i,1);});}catch(ex){pane.querySelector('[role=alert]')!.textContent=ex instanceof Error?ex.message:'无法删除记录。';}
   };

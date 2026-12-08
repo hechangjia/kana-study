@@ -52,3 +52,7 @@ verification.json 记录发布前的程序化检查，不代表全部录音经�
 
 新增验证：`node --test tests/drill-audio.test.cjs tests/practice-modes.test.cjs`、`node tests/practice-modes-browser.cjs`、`node tests/practice-modes-real.cjs`。
 浏览器测试沿用 PLAYWRIGHT_MODULE、CHROME_PATH、DRILL_URL，可用 MODE_TEST_OUTPUT 设置证据目录。前者模拟异常与状态转换，后者实际播放DJT与之前录音并检查 ended 时机。
+
+## Learning Space 学习空间
+
+[进入学习空间](https://kana.662613.xyz/space/) · [使用与备份说明](learning-space/README.md) · [更新记录](learning-space/CHANGELOG.md)

@@ -20,7 +20,7 @@ test('model defaults and materialized study data pass v1 validation', () => {
 
 test('reject malformed backups without applying any partial state', () => {
   for (const damage of [
-    (s:any) => { s.version = 2 }, (s:any) => { delete s.prefs },
+    (s:any) => { s.version = 99 }, (s:any) => { delete s.prefs },
     (s:any) => { s.tasks[0].subs = [{name:'a',done:0}] },
     (s:any) => { s.tasks[0].day = '2025-02-29' },
     (s:any) => { s.categories[0].color = 'url(bad)' },

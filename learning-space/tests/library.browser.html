@@ -1,0 +1,34 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Library interactions</title><main></main><output>Running</output><script type="module">
+import { initial, seedDay } from '../src/model.ts';
+import { renderTasks, renderPlans } from '../src/tasks.ts';
+const output=document.querySelector('output'), root=document.querySelector('main');
+const check=(okay,msg)=>{if(!okay) throw Error(msg)};
+const $=(sel,host=document)=>host.querySelector(sel);
+const btn=(name,host=root)=>[...host.querySelectorAll('button')].find(b=>b.textContent===name);
+const dialog=()=>document.querySelector('dialog[open]');
+const tick=()=>new Promise(r=>setTimeout(r,0));
+try {
+ const {renderLibrary}=await import('../src/library.ts');
+ const s=initial(), ctx={state:s,day:'2026-12-08',startTask(){},mutate:async fn=>{fn(s);draw(root,ctx)}};
+ let draw=renderLibrary;
+ s.resources=[]; s.prefs.lang='en'; seedDay(s,ctx.day); s.plans.push({id:'else',name:'Else'});
+ const other={id:'other',title:'Private reader',type:'book',url:'',notes:'',tags:[],progress:0,favorite:false,planId:'else'};s.resources.push(other);
+ draw(root,ctx); check(!root.textContent.includes(other.title)&&s.resources.length===1,'plan scope; shortcuts are not saved');
+ const shortcuts=[...root.querySelectorAll('a')]; check(shortcuts.some(a=>a.href.endsWith('/drill.html'))&&shortcuts.length>=2,'practice shortcuts');
+ btn('Add as resource').click();check(s.resources.length===1&&dialog().querySelector('input[name=url]').value.startsWith('http'),'shortcut prefill without save');btn('Cancel',dialog()).click();await tick();
+ btn('Add resource').click();let d=dialog(); const title='<img src=x> Reader';
+ $('input[name=title]',d).value=title; $('textarea[name=notes]',d).value='Unit 5'; $('textarea[name=tags]',d).value='verbs\nJLPT';$('input[name=progress]',d).value='35';$('input[name=favorite]',d).checked=true; $('input[name=url]',d).value='javascript:alert(1)';btn('Save',d).click();await tick();check(d.open&&s.resources.length===1,'unsafe URL prevented');$('input[name=url]',d).value='';btn('Save',d).click();await tick();
+ check(!dialog()&&s.resources.length===2&&root.textContent.includes(title)&&!$('img',root),'safe text and blank URL');const saved=s.resources[1];check(saved.favorite&&saved.tags[1]==='JLPT'&&saved.progress===35,'metadata persisted');
+ const linked={...saved,id:'web',title:'Web tool',favorite:false,type:'website',url:'https://example.org/'};s.resources.push(linked);draw(root,ctx);
+ const search=$('[type=search]',root);search.value='verbs';search.dispatchEvent(new Event('input'));check(root.textContent.includes(title),'tag search');search.value='unmatched';search.dispatchEvent(new Event('input'));check(!root.textContent.includes(title),'nonmatch');search.value='';search.dispatchEvent(new Event('input'));
+ const fav=$('input[type=checkbox]',root);fav.click();check(!root.textContent.includes(linked.title)&&root.textContent.includes(title),'favorite filter');fav.click();
+ btn('Edit').click();d=dialog();saved.notes='Changed elsewhere';$('input[name=title]',d).value='Overwritten';btn('Save',d).click();await tick();check(d.open&&saved.title===title&&$('[role=alert]',d).textContent,'stale edit rejected');btn('Cancel',d).click();await tick();
+ draw=renderTasks;draw(root,ctx);const task=s.tasks[0];const taskRow=()=>[...root.querySelectorAll('li[data-id]')].find(li=>li.dataset.id===task.id);$('summary',taskRow()).click();btn('Edit',taskRow()).click();d=dialog();const links=d.querySelectorAll('fieldset.lt-resource-picker input');check(links.length===2,'active plan picker only');links.forEach(x=>x.click());btn('Save',d).click();await tick();check(task.resourceIds?.length===2,'multiple task links saved');check($('a',taskRow()).href===linked.url,'open linked site');btn(title,taskRow()).click();check(dialog().textContent.includes(saved.notes),'view offline resource from task');dialog().close();await tick();
+ btn('Copy',taskRow()).click();await tick();check(s.tasks.at(-1).resourceIds?.length===2,'copy retains links');btn('Save as template',taskRow()).click();d=dialog();check(!$('.lt-resource-picker',d),'no picker on template');btn('Save',d).click();await tick();check(!('resourceIds' in s.templates.at(-1)),'template excludes links');
+ btn('Edit',taskRow()).click();d=dialog();task.resourceIds=[linked.id];btn('Save',d).click();await tick();check(d.open&&task.resourceIds.length===1,'stale task links not resurrected');btn('Cancel',d).click();await tick();
+ draw=renderLibrary;draw(root,ctx);btn('Delete').click();btn('Delete',dialog()).click();await tick();check(s.resources.length===2&&s.tasks.every(t=>!t.resourceIds?.includes(saved.id)),'delete detaches copied tasks');
+ draw=renderPlans;s.prefs.planId='else';draw(root,ctx);check(btn('Delete plan').disabled,'resource alone protects plan');
+ for(const [lang,name] of [['zh','添加资源'],['ja','資料を追加']]){s.prefs.lang=lang;renderLibrary(root,ctx);check(btn(name)?.closest('[data-no-i18n]'),'localized UI: '+lang)}
+ output.textContent='PASS';
+} catch(e){output.textContent='FAIL: '+e.message; console.error(e)}
+</script></html>
