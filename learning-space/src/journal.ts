@@ -1,5 +1,7 @@
 import type {Context, JournalEntry, State} from './model';
 import './journal.css';
+import {noteBridge} from './note-bridge';
+import {journalFile} from './note-format';
 
 type Entry = JournalEntry;
 type Mode = 'clean' | 'pending' | 'recovered' | 'conflict' | 'failed' | 'invalid';
@@ -75,9 +77,11 @@ function createJournal(root:HTMLElement,initial:Context){
  const theirs=button('theirs',()=>{forget();showSaved();draw()});
  recovery.append(caption(el('h3'),'remote'),savedText,savedTags,mine,theirs);
  const preview=el('div');preview.className='journal-preview';const md=()=>markdown(preview,editor.value,tr('empty'));
- const download=button('download',()=>{const tags=tagsOf(tagInput.value);const blob=new Blob([`# ${day}\n\n${tags.length?tags.map(t=>'#'+t).join(' ')+'\n\n':''}${editor.value}\n`],{type:'text/markdown;charset=utf-8'});const url=URL.createObjectURL(blob);const a=el('a');a.href=url;a.download=`journal-${day}.md`;a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000)});
+ const download=button('download',()=>{const tags=tagsOf(tagInput.value);const blob=new Blob([journalFile({day,body:editor.value,tags})],{type:'text/markdown;charset=utf-8'});const url=URL.createObjectURL(blob);const a=el('a');a.href=url;a.download=`journal-${day}.md`;a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000)});
  const tagInput=tags;
  const write=el('section');write.className='journal-write';write.append(toolbar,label('body',editor),label('tags',tags),caption(el('small'),'tagHint'),status,warning,recovery,download,caption(el('h2'),'preview'),preview);
+ const currentNote=()=>({day,body:editor.value,tags:tagsOf(tags.value)});
+ write.append(noteBridge(currentNote,(note,prior)=>{if(disposed||!same(prior,currentNote())||mode==='conflict')throw Error('日记已更改，请重新选择文件。');editor.value=note.body;tags.value=note.tags.join(', ');changed();void flush()}));
  const archive=el('aside'),search=el('input'),results=el('div');search.type='search';results.className='journal-results';archive.append(caption(el('h2'),'archive'),label('search',search),results);frame.append(write,archive);root.replaceChildren(frame);
  function drawList(){
   const days=new Set(ctx.state.journal.map(e=>e.day));if(draft)days.add(day);

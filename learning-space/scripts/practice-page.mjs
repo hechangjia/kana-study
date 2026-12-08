@@ -20,6 +20,6 @@ export async function practicePage(dev=false){
  // The packaged page keeps its own fragment navigation and local task return address.
  html=html.replace(/href="(index\.html|sources\.html|favicon\.svg)"/g,(_,f)=>`href="${dev?'https://kana.662613.xyz/':'../'}${f}"`).replaceAll('href="drill.html"','href="kana.html"').replaceAll('href="space/"','href="./"');
  scripts.splice(1,0,`<script>for(const k of window.KANA_DATA.characters)for(const field of ['gif','audio','audioAlternative'])if(k[field])k[field]=${JSON.stringify(dev?'https://kana.662613.xyz/':'../')}+k[field];</script>`);
- html=html.replace('只附回本轮题数，不增加时长。','只附回本轮题数，不增加时长。离线可认读；发音与笔顺素材需联网。');
+ html=html.replace('只附回本轮题数，不增加时长。','只附回本轮题数，不增加时长。离线可认读；可在学习空间设置中下载发音和笔顺。');
  return html.replace(/^[\t ]+(?=\r?$)/gm,'').replace('</body>',()=>scripts.join('\n')+'</body>');
 }

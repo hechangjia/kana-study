@@ -103,7 +103,9 @@
     stats.total++;
     if (assisted) { stats.helped++;stats.streak = 0; } else { stats.correct++;stats.streak++; }
     message(`${answerLabel()} ${assisted ? '已订正，继续下一题。' : '答对了！'}`, 'success');renderStats();
-    if (afterAudio && !(taskRound && !navigator.onLine)) requestSound('complete');
+    if (afterAudio && taskRound && !navigator.onLine) {
+      const g=generation,choice=audioChoice();void (async()=>{let cached=false;try{cached=!!choice && !!await caches.match(new URL(choice.src,location.href).href)}catch{}if(g!==generation||!locked)return;if(cached)requestSound('complete');else next()})();
+    } else if (afterAudio) requestSound('complete');
     else { stopAudio();timer = setTimeout(() => next(), 220); }
   }
   function check(submitted = false) {

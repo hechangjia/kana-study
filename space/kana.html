@@ -75,7 +75,7 @@ body.sheet-open{overflow:hidden}
 </header>
 <main class="drill-main">
   <div class="drill-heading"><div><h1>认读练习</h1><p>看假名，输入罗马音。熟悉一组，再多练一组。</p></div><a href="#range-options" id="range-link">调整练习范围</a></div>
-  <section id="linked-round" aria-label="学习任务" hidden><strong id="round-name"></strong><p>只附回本轮题数，不增加时长。离线可认读；发音与笔顺素材需联网。切换范围或模式会开始新一轮。</p><button type="button" id="attach-round" disabled>保存成绩并返回任务</button> <button type="button" id="discard-round">不保存返回</button><span id="round-status" role="status"></span></section>
+  <section id="linked-round" aria-label="学习任务" hidden><strong id="round-name"></strong><p>只附回本轮题数，不增加时长。离线可认读；可在学习空间设置中下载发音和笔顺。切换范围或模式会开始新一轮。</p><button type="button" id="attach-round" disabled>保存成绩并返回任务</button> <button type="button" id="discard-round">不保存返回</button><span id="round-status" role="status"></span></section>
   <div class="practice-toolbar" aria-label="练习设置">
     <div class="mode-switch" role="group" aria-label="练习模式"><button type="button" data-mode="read" aria-pressed="true">看字认读</button><button type="button" data-mode="listen" aria-pressed="false">听音辨认</button></div>
     <button id="focus-toggle" type="button" aria-pressed="false">进入专注</button>
@@ -368,7 +368,9 @@ window.KanaTaskRound = function () {
     stats.total++;
     if (assisted) { stats.helped++;stats.streak = 0; } else { stats.correct++;stats.streak++; }
     message(`${answerLabel()} ${assisted ? '已订正，继续下一题。' : '答对了！'}`, 'success');renderStats();
-    if (afterAudio && !(taskRound && !navigator.onLine)) requestSound('complete');
+    if (afterAudio && taskRound && !navigator.onLine) {
+      const g=generation,choice=audioChoice();void (async()=>{let cached=false;try{cached=!!choice && !!await caches.match(new URL(choice.src,location.href).href)}catch{}if(g!==generation||!locked)return;if(cached)requestSound('complete');else next()})();
+    } else if (afterAudio) requestSound('complete');
     else { stopAudio();timer = setTimeout(() => next(), 220); }
   }
   function check(submitted = false) {

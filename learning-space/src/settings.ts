@@ -1,6 +1,7 @@
 import { initial, type Context, type State } from './model.ts';
 import { backupJSON, parseBackup, sessionsCSV, validPreferences } from './validate.ts';
 import './settings.css';
+import {calendar} from './calendar';
 import {mergeCSV} from './csv-import';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string) {
@@ -114,6 +115,7 @@ export function renderSettings(root: HTMLElement, ctx: Context) {
   };
   data.append(button(w('下载 JSON 备份','Download JSON backup','JSON バックアップ'),()=>exportFile('json')),button(w('导出学习记录 CSV','Export sessions CSV','記録を CSV 出力'),()=>exportFile('csv')),
     button(w('从 JSON 恢复','Restore from JSON','JSON から復元'),()=>file.click()),file);
+  data.append(button(w('导出日历 .ics','Export calendar .ics','カレンダー .ics 出力'),()=>{const url=URL.createObjectURL(new Blob([calendar(ctx.state)],{type:'text/calendar;charset=utf-8'}));const a=el('a');a.href=url;a.download='learning-sessions.ics';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)}));
   const csv=el('input');csv.type='file';csv.accept='.csv,text/csv';csv.hidden=true;
   csv.onchange=async()=>{const f=csv.files?.[0];csv.value='';if(!f)return;try{if(f.size>32*1024*1024)throw Error('32 MiB limit');const raw=await f.text();const preview=mergeCSV(structuredClone(ctx.state),raw);if(!preview.added){status('data',w('没有新记录；相同会话已跳过。','No new sessions; duplicates skipped.','追加なし。同じ記録はスキップしました。'));return}if(!confirm(w('合并会话？不替换现有数据。','Merge sessions without replacing existing data?','既存の記録を残して追加しますか？')+' +'+preview.added+' / '+preview.skipped+' '+w('重复','duplicates','重複')))return;await ctx.mutate(s=>{mergeCSV(s,raw)},'import');status('data',w('CSV 已合并。','CSV merged.','CSV を追加しました。'))}catch(e){status('data',w('未导入：','Nothing imported: ','追加しませんでした：')+String(e))}};
   data.append(button(w('合并本应用 CSV','Merge app CSV','アプリの CSV を追加'),()=>csv.click()),csv);
