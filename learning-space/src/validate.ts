@@ -59,7 +59,12 @@ export function validState(v: unknown): v is State {
       typeof r.notes === 'string' && list(r.subs, sub => fields(sub, 'name done') && text(sub.name) && flag(sub.done)), tasks)) return false;
   const session = (r: Row) => refs(r) && (r.taskId === null || (text(r.taskId) && tasks.has(r.taskId))) && spans(r.intervals);
   const base = 'id name planId catId taskId intervals';
-  if (!identified(v.sessions, base, r => session(r) && (r.intervals as unknown[]).length > 0, sessions)) return false;
+  if (!list(v.sessions, row => {
+    if (!row || typeof row !== 'object') return false;
+    const {goalMs,nextStep,...required}=row as Row;
+    return (goalMs===undefined||integer(goalMs,0)) && (nextStep===undefined||(typeof nextStep==='string'&&nextStep.length<=300)) &&
+      identified([required],base,r=>session(r)&&(r.intervals as unknown[]).length>0,sessions);
+  })) return false;
   if (v.active !== null) {
     const t = v.active;
     if (!fields(t, base + ' since limitMs') || !text(t.id) || sessions.has(t.id) || !text(t.name) || !session(t)) return false;

@@ -579,7 +579,8 @@ function taskRow(ctx: Context, t: Task, index: number, total: number, logged: nu
   );
   del.disabled = history;
   actions.append(
-    button(w('Edit', '编辑', '編集'), () => editor(ctx, 'task', t.planId, t)),
+    button(w('Just 5 minutes', '只学 5 分钟', 'まず5分'), () => ctx.startTask(t.id,true)),
+      button(w('Edit', '编辑', '編集'), () => editor(ctx, 'task', t.planId, t)),
     copy,
     move,
     button(w('Save as template', '存为模板', 'テンプレートに保存'), () =>

@@ -1,5 +1,6 @@
 import { dayKey, splitDays, type Context, type State } from './model.ts';
 import './analytics.css';
+import {drawRhythm} from './rhythm-chart.ts';
 
 type Session = State['sessions'][number];
 type Task = State['tasks'][number];
@@ -174,7 +175,7 @@ function editor(host:HTMLElement,ctx:Context,v:View,record:Session|undefined,sav
   form.querySelector<HTMLButtonElement>('[data-cancel]')!.onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();
   form.onsubmit=async e=>{e.preventDefault(); if(submit.disabled)return;submit.disabled=true;
     try{const rows=[...list.children]; const intervals=readIntervals(rows.map(r=>{const fields=r.querySelectorAll('input');return [fields[0].value,fields[1].value];}),rows.map(r=>originals.get(r)));
-      const next:Session={id:record?.id??crypto.randomUUID(),name:name.value.trim(),planId:planInput.value,catId:catInput.value,taskId:task.value||null,intervals};
+      const next:Session={...(record?.nextStep?{nextStep:record.nextStep}:{}),...(record?.goalMs!==undefined && JSON.stringify(intervals)===JSON.stringify(record.intervals)?{goalMs:record.goalMs}:{}),id:record?.id??crypto.randomUUID(),name:name.value.trim(),planId:planInput.value,catId:catInput.value,taskId:task.value||null,intervals};
       if(intervals[0][0]<0) throw Error('仅支持补录 1970 年起的学习记录。');
       if(!next.name) throw Error('请输入会话名称。');
       if(intervals.at(-1)![1]>Date.now()) throw Error('不能补录尚未发生的学习时段。');
@@ -198,7 +199,8 @@ function render(root:HTMLElement,ctx:Context,page:'history'|'dashboard') {
   const old=root.querySelector(':scope > .an-view'); if(old) old.replaceWith(pane); else root.replaceChildren(pane);
   function paint(){
     const sc=pane.querySelector('.an-scroll')?.scrollLeft??0;
-    pane.innerHTML=`<div class="an-filters"><div class="an-controls">${pick('plan','学习计划',[['','全部计划'],...names(state.plans)],v.plan)}${pick('cat','学习类别',[['','全部类别'],...names(state.categories)],v.cat)}${history?`<label class="an-pick"><span>查看日期</span><input type="date" data-field="anchor" value="${v.anchor}" min="1970-01-01" max="9999-12-31"></label>`:''}</div></div>${balance(state,index,v)}${history?trend(state,index,v):heatmap(state,index,v)}${details(index,state,v,history)}<p class="an-error" role="alert"></p>`;
+    pane.innerHTML=`<div class="an-filters"><div class="an-controls">${pick('plan','学习计划',[['','全部计划'],...names(state.plans)],v.plan)}${pick('cat','学习类别',[['','全部类别'],...names(state.categories)],v.cat)}${history?`<label class="an-pick"><span>查看日期</span><input type="date" data-field="anchor" value="${v.anchor}" min="1970-01-01" max="9999-12-31"></label>`:''}</div></div>${history?'<section data-rhythm></section>':''}${balance(state,index,v)}${history?trend(state,index,v):heatmap(state,index,v)}${details(index,state,v,history)}<p class="an-error" role="alert"></p>`;
+    if(history)drawRhythm(pane.querySelector<HTMLElement>('[data-rhythm]')!,state,v.day,v.plan,v.cat,selectDay);
     const scroll=pane.querySelector('.an-scroll'); if(scroll) scroll.scrollLeft=sc;
   }
   function selectDay(d:string){v.day=d;v.detail=true;if(history)v.anchor=d;v.year=+d.slice(0,4);paint();pane.querySelector<HTMLElement>('[data-detail] h2')?.focus();}

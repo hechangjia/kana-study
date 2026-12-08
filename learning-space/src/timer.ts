@@ -1,5 +1,6 @@
 import { begin, elapsed, finish, pause, resume, type Context, type State, type Timer } from './model';
 import './timer.css';
+import {continueFrom} from './rhythm';
 
 const MIN = 60_000, AWAY = 4 * 60 * MIN;
 const presets = [5, 15, 25, 30, 45, 60, 90];
@@ -87,11 +88,12 @@ function start(ctx: Context, id: string|null, limit: number|null|'planned') {
     begin(s,id,limit==='planned' ? task!.minutes*MIN : limit,Date.now());
   });
 }
-export function startTask(ctx: Context,id: string): void {
+export function restartSession(ctx:Context,id:string,limit:number|null){primeSound(ctx);save(ctx,s=>continueFrom(s,id,ctx.day,limit,Date.now()))}
+export function startTask(ctx: Context,id: string,short=false): void {
   if(ctx.state.active?.taskId===id) {
     mode=modeOf(ctx.state.active); sync(ctx); if(ctx.state.active.since===null) act(ctx,ctx.state.active,'resume'); return;
   }
-  start(ctx,id,'planned');
+  start(ctx,id,short?5*MIN:'planned');
 }
 type Action = 'pause'|'resume'|'finish'|'reset'|'add'|'subtract'|'keep'|'trim'|'discard';
 function act(ctx: Context,t: Timer,action: Action) {
