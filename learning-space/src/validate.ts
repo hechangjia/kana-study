@@ -1,3 +1,4 @@
+import {validPractice} from './practice-data.ts';
 import {safeResourceUrl} from './library-data.ts';
 import { defaultLayout, pause, type Preferences, type State } from './model.ts';
 
@@ -48,7 +49,7 @@ function spans(v: unknown): v is [number, number][] {
   });
 }
 export function validState(v: unknown): v is State {
-  if (!fields(v, 'version plans categories templates tasks sessions active materialized prefs resources journal layout') || v.version !== 2) return false;
+  if (!fields(v, 'version plans categories templates tasks sessions active materialized prefs resources journal layout') || v.version !== 3) return false;
   const plans = new Set<string>(), cats = new Set<string>(), tasks = new Set<string>(), sessions = new Set<string>();
   const refs = (r: Row) => text(r.planId) && plans.has(r.planId) && text(r.catId) && cats.has(r.catId);
   const planned = (r: Row) => refs(r) && integer(r.minutes, 1, 1440);
@@ -63,7 +64,9 @@ export function validState(v: unknown): v is State {
   if(!list(v.journal,j=>{if(!fields(j,'day body tags')||!text(j.day)||!day(j.day)||dates.has(j.day)||typeof j.body!=='string'||!strings(j.tags,40,100))return false;dates.add(j.day);return true}))return false;
   const layout=v.layout, keys=defaultLayout().order;
   if(!fields(layout,'order hidden density home restDays')||!Array.isArray(layout.order)||layout.order.length!==keys.length||new Set(layout.order).size!==keys.length||!layout.order.every(x=>keys.includes(x))||!Array.isArray(layout.hidden)||new Set(layout.hidden).size!==layout.hidden.length||!layout.hidden.every(x=>keys.includes(x))||!['compact','comfortable'].includes(String(layout.density))||!['today','plans','history','journal','settings','library'].includes(String(layout.home))||!Array.isArray(layout.restDays)||!layout.restDays.every(n=>integer(n,0,6))||new Set(layout.restDays).size!==layout.restDays.length)return false;
-  if (!list(v.tasks,row=>{if(!row||typeof row!=='object')return false;const {resourceIds,...r}=row as Row;
+  const rounds=new Set<string>();
+  if (!list(v.tasks,row=>{if(!row||typeof row!=='object')return false;const {resourceIds,practice,...r}=row as Row;
+    if(practice!==undefined&&!list(practice,p=>{if(!validPractice(p)||rounds.has(p.id))return false;rounds.add(p.id);return true}))return false;
     return (resourceIds===undefined||(Array.isArray(resourceIds)&&new Set(resourceIds).size===resourceIds.length&&resourceIds.every(id=>text(id)&&res.get(id)===r.planId))) && identified([r], 'id name planId catId minutes day done notes subs', r => planned(r) && day(r.day) && flag(r.done) && typeof r.notes === 'string' && list(r.subs, sub => fields(sub, 'name done') && text(sub.name) && flag(sub.done)), tasks)}))return false;
   const session = (r: Row) => refs(r) && (r.taskId === null || (text(r.taskId) && tasks.has(r.taskId))) && spans(r.intervals);
   const base = 'id name planId catId taskId intervals';
@@ -92,7 +95,8 @@ export function backupJSON(state: State, now = Date.now()): string {
   return JSON.stringify(copy, null, 2);
 }
 export function migrate(v:unknown):State {
-  const candidate=fields(v,'version plans categories templates tasks sessions active materialized prefs')&&v.version===1?{...v,version:2,resources:[],journal:[],layout:defaultLayout()}:v;
+  const legacy=fields(v,'version plans categories templates tasks sessions active materialized prefs')&&v.version===1?{...v,version:2,resources:[],journal:[],layout:defaultLayout()}:v;
+  const candidate=fields(legacy,'version plans categories templates tasks sessions active materialized prefs resources journal layout')&&legacy.version===2?{...legacy,version:3}:legacy;
   if(!validState(candidate))throw Error('无法识别或校验学习空间数据；原记录未改动。');
   return structuredClone(candidate);
 }

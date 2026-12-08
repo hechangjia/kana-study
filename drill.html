@@ -7,7 +7,7 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css?v=20261026-ui2"><link rel="stylesheet" href="drill.css?v=20261026-modes1">
   <script src="data.js?v=20261025-djt1" defer></script><script src="core.js?v=20261026-ui2" defer></script>
-  <script src="drill-core.js?v=20261026-ui2" defer></script><script src="drill-audio.js?v=20261026-modes1" defer></script><script src="drill.js?v=20261026-modes1" defer></script>
+  <script src="drill-core.js?v=20261026-ui2" defer></script><script src="drill-audio.js?v=20261026-modes1" defer></script><script src="drill-task.js?v=2" defer></script><script src="drill.js?v=20261208-v2" defer></script>
 </head>
 <body class="drill-page">
 <a class="skip" href="#answer">跳到答题</a>
@@ -17,6 +17,7 @@
 </header>
 <main class="drill-main">
   <div class="drill-heading"><div><h1>认读练习</h1><p>看假名，输入罗马音。熟悉一组，再多练一组。</p></div><a href="#range-options" id="range-link">调整练习范围</a></div>
+  <section id="linked-round" aria-label="学习任务" hidden><strong id="round-name"></strong><p>只附回本轮题数，不增加时长。切换范围或模式会开始新一轮。</p><button type="button" id="attach-round" disabled>保存成绩并返回任务</button> <button type="button" id="discard-round">不保存返回</button><span id="round-status" role="status"></span></section>
   <div class="practice-toolbar" aria-label="练习设置">
     <div class="mode-switch" role="group" aria-label="练习模式"><button type="button" data-mode="read" aria-pressed="true">看字认读</button><button type="button" data-mode="listen" aria-pressed="false">听音辨认</button></div>
     <button id="focus-toggle" type="button" aria-pressed="false">进入专注</button>
@@ -58,7 +59,7 @@
       <div class="range-start"><button id="resume-drill" type="button" class="primary-button">开始练习</button></div>
     </div>
   </details>
-  <details class="drill-help"><summary>怎么练习？</summary><p>先从一行或全部平假名开始。熟悉后依次加入平假名拗音、片假名、片假名拗音，不必急着一次记住全部。</p><p>支持常见写法，如 shi / si、chi / ti、tsu / tu、sha / sya。を 接受 o / wo，ぢ 接受 ji / di，づ 接受 zu / du；は、へ 在这里练习单字本音 ha、he。</p><p>听音辨认按不同读音出题，同音字合并，正常听题不算提示。首次进入或刷新后请点击「播放本题」。答对后的录音会播放完整，播放失败可重试或手动下一题。专注模式可用按钮或 Escape 退出。模式与开关、范围会保存在当前浏览器，本轮统计刷新后重置。不计时，也没有每日任务。</p><p>玩法参考 <a href="https://djtguide.neocities.org/kana/" target="_blank" rel="noopener noreferrer">The kana grinding game</a>。使用本站现有的 208 项字库，练习代码独立实现。</p></details>
+  <details class="drill-help"><summary>怎么练习？</summary><p>先从一行或全部平假名开始。熟悉后依次加入平假名拗音、片假名、片假名拗音，不必急着一次记住全部。</p><p>支持常见写法，如 shi / si、chi / ti、tsu / tu、sha / sya。を 接受 o / wo，ぢ 接受 ji / di，づ 接受 zu / du；は、へ 在这里练习单字本音 ha、he。</p><p>听音辨认按不同读音出题，同音字合并，正常听题不算提示。首次进入或刷新后请点击「播放本题」。答对后的录音会播放完整，播放失败可重试或手动下一题。专注模式可用按钮或 Escape 退出。模式与开关、范围会保存在当前浏览器，独立练习刷新会重置本轮；从学习任务进入时，同一标签页刷新会保留本轮题数。练习本身不计时。</p><p>玩法参考 <a href="https://djtguide.neocities.org/kana/" target="_blank" rel="noopener noreferrer">The kana grinding game</a>。使用本站现有的 208 项字库，练习代码独立实现。</p></details>
   <noscript><p>认读练习需要启用 JavaScript。素材文件仍可在本地直接打开。</p></noscript>
 </main>
 <footer><span>五十音手帖 · 无需登录</span><a href="index.html">回到五十音表</a><a href="sources.html">素材与来源</a></footer>

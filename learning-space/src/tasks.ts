@@ -1,5 +1,6 @@
 import type { Context, Resource, State, Task, Template } from './model';
 import { requireActivePlan } from './library-data';
+import {openPractice} from './practice-link';
 import { resourceLink } from './library-links';
 import './tasks.css';
 
@@ -89,7 +90,7 @@ function taskIn(s: State, t: Task, w: Text) {
   );
 }
 function hasHistory(s: State, id: string) {
-  return s.sessions.some((x) => x.taskId === id) || s.active?.taskId === id;
+  return !!s.tasks.find(t=>t.id===id)?.practice?.length || s.sessions.some((x) => x.taskId === id) || s.active?.taskId === id;
 }
 function refs(s: State, planId: string, catId: string, w: Text) {
   existing(
@@ -156,9 +157,9 @@ function editor(
         'small',
         'lt-muted',
         w(
-          'The category is kept with its time records.',
-          '已有计时记录，保留原类别。',
-          '時間記録があるためカテゴリーは変更できません。',
+          'The category stays with its study records.',
+          '已有学习记录，保留原类别。',
+          '学習記録があるためカテゴリーは変更できません。',
         ),
       ),
     );
@@ -407,6 +408,10 @@ function taskRow(ctx: Context, t: Task, index: number, total: number, logged: nu
         (logged % 60000 ? ' ' + Math.floor((logged % 60000) / 1000) + ' ' + w('sec', '秒', '秒') : ''),
     ),
   );
+  const launch=button(w('Practice kana','练习假名','かなを練習'),()=>{try{openPractice(t)}catch{notify(w('Tab storage unavailable.','本标签页无法暂存练习，请检查浏览器权限。','このタブに練習を保存できません。'))}});
+  body.append(launch);
+  if(t.practice?.length){const saved=el('details'),label=el('summary','',w('Practice results','练习成绩','練習結果')+' · '+t.practice.length);saved.append(label);
+    for(const r of [...t.practice].reverse()){saved.append(el('p','lt-muted',new Date(r.at).toLocaleString(s.prefs.lang)+' · '+(r.mode==='read'?w('Reading','认读','読み'):w('Listening','听辨','聞き取り'))+' · '+w('Independent','独立答对','自力正解')+' '+r.correct+'/'+r.total+' · '+w('Assisted','提示或订正','ヒント・訂正')+' '+r.helped+' · '+w('Skipped','跳过','スキップ')+' '+r.skipped))}body.append(saved)}
   const links = el('ul', 'lt-resource-links');
   for (const id of t.resourceIds ?? []) {
     const r = resources.get(id);
@@ -444,14 +449,15 @@ function taskRow(ctx: Context, t: Task, index: number, total: number, logged: nu
   const actions = el('div', 'lt-actions');
   const history = hasHistory(s, t.id),
     protectedMsg = w(
-      'Keep this task with its time records. You can copy it instead.',
-      '为保留计时记录，不能移动或删除此任务。可以复制任务。',
-      '時間記録があるため移動・削除できません。コピーは可能です。',
+      'Keep this task with its study records. You can copy it instead.',
+      '为保留学习记录，不能移动或删除此任务。可以复制任务。',
+      '学習記録があるため移動・削除できません。コピーは可能です。',
     );
   const copy = button(w('Copy', '复制', 'コピー'), () =>
     write(ctx, (st) => {
       const src = taskIn(st, t, w);
-      st.tasks.push({ ...src, ...(src.resourceIds && {resourceIds: [...src.resourceIds]}), id: uid(), done: false, subs: src.subs.map((x) => ({ ...x, done: false })) });
+      const {practice: _practice,...copyData}=src;
+      st.tasks.push({ ...copyData, ...(src.resourceIds && {resourceIds: [...src.resourceIds]}), id: uid(), done: false, subs: src.subs.map((x) => ({ ...x, done: false })) });
     }),
   );
   const move = button(w('Move to tomorrow', '移至明天', '翌日に移動'), () =>

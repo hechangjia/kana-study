@@ -14,11 +14,13 @@
   let afterAudio = options?.afterAudio !== false, focused = options?.focused === true;
   let deck = new D.Deck([]), current = null, assisted = false, locked = false, composing = false, timer = null;
   let listeningActive = false, heard = false, revealed = false, generation = 0, playbackSerial = 0;
-  let stats = {total: 0, correct: 0, helped: 0, streak: 0, skipped: 0};
+  const taskRound = window.KanaTaskRound?.();
+  let stats = taskRound?.restore(mode) || {total: 0, correct: 0, helped: 0, streak: 0, skipped: 0};
   const input = $('answer'), player = $('drill-player'), playback = new window.KanaAudio.AudioPlayback(player);
   function saveOptions() { write(optionsKey, {mode, afterAudio, focused}); }
   function message(text, tone = 'neutral') { $('feedback').textContent = text; $('feedback').dataset.tone = tone; }
   function renderStats() {
+    taskRound?.update(stats,mode);
     for (const key of ['total', 'correct', 'helped', 'streak']) $('stat-' + key).textContent = stats[key];
     $('skip-count').textContent = `跳过 ${stats.skipped} 题`;
   }
@@ -101,7 +103,7 @@
     stats.total++;
     if (assisted) { stats.helped++;stats.streak = 0; } else { stats.correct++;stats.streak++; }
     message(`${answerLabel()} ${assisted ? '已订正，继续下一题。' : '答对了！'}`, 'success');renderStats();
-    if (afterAudio) requestSound('complete');
+    if (afterAudio && !(taskRound && !navigator.onLine)) requestSound('complete');
     else { stopAudio();timer = setTimeout(() => next(), 220); }
   }
   function check(submitted = false) {

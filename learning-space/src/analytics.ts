@@ -4,6 +4,7 @@ import {drawRhythm} from './rhythm-chart.ts';
 
 import {buildIndex, summarize, periodBounds, shift, noon, MIN, type Period, type Index} from './analytics-data.ts';
 import {reviewMarkup, adjacentCutoff} from './analytics-review.ts';
+import {periodPractice,reviewFile} from './review-file.ts';
 import {words, timeText} from './analytics-copy.ts';
 export {buildIndex, summarize, periodBounds};
 export {reviewPeriod} from './analytics-review.ts';
@@ -179,6 +180,10 @@ function render(root:HTMLElement,ctx:Context,page:'history'|'dashboard') {
   function paint(){
     const sc=pane.querySelector('.an-scroll')?.scrollLeft??0;
     pane.innerHTML=`<div class="an-filters"><div class="an-controls">${pick('plan','学习计划',[['','全部计划'],...names(state.plans)],v.plan)}${pick('cat','学习类别',[['','全部类别'],...names(state.categories)],v.cat)}<label class="an-pick"><span>查看日期</span><input type="date" data-field="anchor" value="${v.anchor}" min="1970-01-01" max="9999-12-31"></label></div></div>${history?reviewMarkup(state,index,v.review,v.anchor,day)+'<section data-rhythm></section>':''}${balance(state,index,v)}${history?trend(state,index,v):heatmap(state,index,v)}${details(index,state,v,history)}<p class="an-error" role="alert"></p>`;
+    if(history){const section=pane.querySelector('[data-review]')!,l=words(state);const [start]=periodBounds(v.review,v.anchor,state.prefs.weekStart);
+      const rounds=periodPractice(state,start,v.anchor<day?v.anchor:day,v.plan,v.cat);if(rounds.length){const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent=l('已保存的假名练习','Saved kana practice','保存したかな練習')+' · '+rounds.length;details.append(summary);
+        for(const {t,r,date} of rounds){const line=document.createElement('p');line.textContent=`${date} · ${t.name} · ${l('独立答对','Independent','自力正解')} ${r.correct}/${r.total} · ${l('提示或订正','Assisted','訂正')} ${r.helped} · ${l('跳过','Skipped','スキップ')} ${r.skipped}`;details.append(line)}section.append(details)}
+      const b=document.createElement('button');b.type='button';b.dataset.exportReview='';b.textContent=l('导出复盘 .md','Export review .md','レビューを .md で保存');b.onclick=()=>{const body=reviewFile(state,index,v.review,v.anchor,day,v.plan,v.cat);const url=URL.createObjectURL(new Blob([body],{type:'text/markdown;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=`learning-${v.review}-${v.anchor}.md`;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)};section.append(b)}
     if(history)drawRhythm(pane.querySelector<HTMLElement>('[data-rhythm]')!,state,v.day,v.plan,v.cat,selectDay);
     const scroll=pane.querySelector('.an-scroll'); if(scroll) scroll.scrollLeft=sc;
   }

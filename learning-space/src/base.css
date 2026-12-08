@@ -2,3 +2,4 @@
 
 #goal-progress{display:block;height:3px;width:min(108px,90%);accent-color:var(--accent);margin-top:3px;background:var(--line);border:0;border-radius:2px}#goal-progress::-webkit-progress-bar{background:var(--line)}#goal-progress::-webkit-progress-value{background:var(--accent)}
 .local-snapshots{margin-top:1.5rem;border-top:1px solid var(--line);padding-top:1rem}.local-snapshots p{margin-top:.7rem;color:var(--muted);font-size:.9rem}.local-snapshots button{padding:.2rem .6rem}@media(max-width:780px){.bar nav{flex-wrap:wrap;justify-content:flex-start;gap:3px}.bar nav a{padding:.38rem .65rem}}
+#practice-receipt:not([hidden]){max-width:72rem;margin:1rem auto;padding:.7rem 1rem;border-inline-start:3px solid var(--accent);background:var(--tint);overflow-wrap:anywhere}#practice-receipt button{margin-inline:.4em}
