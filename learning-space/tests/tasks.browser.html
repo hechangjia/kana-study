@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><title>Task panel interaction tests</title
+  ><output>Running</output>
+  <main></main>
+  <script type="module">
+    import '../src/base.css';
+    import { renderTasks, renderPlans } from '../src/tasks.ts';
+    const root = document.querySelector('main'),
+      out = document.querySelector('output');
+    const state = {
+      plans: [{ id: 'p', name: 'Study' }],
+      categories: [{ id: 'c', name: 'Books', color: '#81a1d0' }],
+      templates: [],
+      tasks: [],
+      sessions: [],
+      active: null,
+      prefs: { planId: 'p', lang: 'en', language: 'en' },
+      materialized: [],
+    };
+    let draw = renderTasks,
+      started,
+      writes = 0;
+    const ctx = {
+      state,
+      day: '2026-12-31',
+      startTask: (id) => (started = id),
+      mutate: async (fn) => {
+        fn(state);
+        writes++;
+        draw(root, ctx);
+      },
+    };
+    const check = (p, msg) => {
+      if (!p) throw Error(msg);
+    };
+    const button = (name, scope = document) => {
+      const x = [...scope.querySelectorAll('button')].find(
+        (b) => b.textContent.trim() === name || b.getAttribute('aria-label') === name,
+      );
+      if (!x) throw Error('Missing button: ' + name);
+      return x;
+    };
+    const tick = () => new Promise((r) => setTimeout(r, 0));
+    try {
+      draw(root, ctx);
+      button('Paste list').click();
+      let d = document.querySelector('dialog[open]');
+      d.querySelector('textarea').value = '- [ ] <img src=x> — 30 min\n- [x] Read — 15 min';
+      button('Add tasks', d).click();
+      await tick();
+      check(
+        state.tasks.length === 2 && state.tasks[0].minutes === 30 && state.tasks[1].done,
+        'Markdown import',
+      );
+      check(!root.querySelector('img'), 'Text is not executable HTML');
+      button('Start <img src=x>').click();
+      check(started === state.tasks[0].id && !state.tasks[0].done, 'Starting is independent of completion');
+      root.querySelector('summary').click();
+      button('Copy').click();
+      await tick();
+      check(state.tasks.length === 3 && state.tasks[2].id !== state.tasks[0].id, 'Copy makes a new task');
+      button('Move to tomorrow').click();
+      await tick();
+      check(state.tasks[0].day === '2027-01-01', 'Calendar rollover');
+      draw = renderPlans;
+      draw(root, ctx);
+      button('Add template').click();
+      d = document.querySelector('dialog[open]');
+      d.querySelector('input[type=text]').value = 'Practice';
+      const days = d.querySelectorAll('input[type=checkbox]');
+      check(days.length === 7, 'Weekday selection');
+      days[0].click();
+      button('Save', d).click();
+      await tick();
+      check(
+        state.templates.length === 1 && state.templates[0].weekdays.length === 6 && state.tasks.length === 3,
+        'Templates do not modify daily tasks',
+      );
+      check(writes === 4, 'One write per action');
+      const retained = state.tasks[1],
+        snapshot = JSON.stringify(state.templates);
+      state.sessions.push({
+        id: 'session',
+        name: retained.name,
+        planId: 'p',
+        catId: 'c',
+        taskId: retained.id,
+        intervals: [
+          [1000, 31000],
+          [60000, 120000],
+        ],
+      });
+      draw = renderTasks;
+      draw(root, ctx);
+      let row = root.querySelector('li');
+      row.querySelector('summary').click();
+      await tick();
+      check(
+        button('Delete', row).disabled && row.textContent.includes('Recorded: 1 min 30 sec'),
+        'Recorded times and historical guard',
+      );
+      row.querySelector('input').click();
+      await tick();
+      check(!retained.done && state.sessions.length === 1, 'Completion does not change records');
+      button('Edit', root.querySelector('li')).click();
+      d = document.querySelector('dialog[open]');
+      check(d.querySelector('select').disabled, 'Category locked with history');
+      d.querySelectorAll('textarea')[1].value = '[x] Notes\n[ ] Review';
+      button('Save', d).click();
+      await tick();
+      check(
+        retained.subs.length === 2 && retained.subs[0].done && !retained.subs[1].done,
+        'Editable subtasks',
+      );
+      root.querySelectorAll('li input[type=checkbox]')[2].click();
+      await tick();
+      check(retained.subs[1].done, 'Toggle subtask');
+      button('Move down', root.querySelector('li')).click();
+      await tick();
+      check(
+        state.tasks.at(-1).id === retained.id && state.tasks[0].day === '2027-01-01',
+        'Keyboard reorder only in selected day',
+      );
+      const dt = new DataTransfer();
+      dt.setData('application/x-learning-space-task', retained.id);
+      root
+        .querySelector('li')
+        .dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, clientY: 0 }));
+      await tick();
+      check(state.tasks[1].id === retained.id, 'Drag reorder');
+      button('Paste list').click();
+      d = document.querySelector('dialog[open]');
+      d.querySelector('textarea').value = '- [ ] Good\nBroken';
+      button('Add tasks', d).click();
+      await tick();
+      check(
+        d.open && d.querySelector('[role=alert]').textContent.includes('Line 2') && state.tasks.length === 3,
+        'Invalid paste is atomic',
+      );
+      button('Cancel', d).click();
+      const q = root.querySelector('.lt-quick input');
+      q.value = 'Quick practice';
+      q.focus();
+      draw(root, ctx);
+      check(
+        root.querySelector('.lt-quick input').value === 'Quick practice' &&
+          document.activeElement === root.querySelector('.lt-quick input'),
+        'Draft and focus survive redraw',
+      );
+      root.querySelector('.lt-quick').requestSubmit();
+      await tick();
+      check(
+        state.tasks.at(-1).name === 'Quick practice' && !root.querySelector('.lt-quick input').value,
+        'Quick add',
+      );
+      check(JSON.stringify(state.templates) === snapshot, 'Daily edits preserve template');
+      draw = renderPlans;
+      draw(root, ctx);
+      button('New plan').click();
+      d = document.querySelector('dialog[open]');
+      d.querySelector('input').value = 'Algorithms';
+      button('Save', d).click();
+      await tick();
+      check(state.plans.length === 2 && state.prefs.planId !== 'p', 'Create and select plan');
+      state.materialized.push(state.prefs.planId + ':' + ctx.day, 'p:' + ctx.day);
+      button('Delete plan').click();
+      d = document.querySelector('dialog[open]');
+      button('Cancel', d).click();
+      check(state.plans.length === 2, 'Cancel deletion');
+      button('Delete plan').click();
+      d = document.querySelector('dialog[open]');
+      button('Delete', d).click();
+      await tick();
+      check(
+        state.prefs.planId === 'p' && state.plans.length === 1 && state.materialized.length === 1,
+        'Remove only unused plan and its materialization keys',
+      );
+      const templateRow = root.querySelector('[data-id^="tpl:"]');
+      button('Add to day', templateRow).click();
+      await tick();
+      check(state.tasks.at(-1).name === 'Practice' && state.tasks.at(-1).day === ctx.day, 'Reuse template');
+      out.textContent = 'PASS';
+    } catch (e) {
+      out.textContent = 'FAIL: ' + e.message;
+      console.error(e);
+    }
+  </script>
+</html>

@@ -1,0 +1,35 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>学习统计交互测试</title><link rel="stylesheet" href="../src/base.css"><output>Running</output><main></main>
+<script type="module">
+import {initial} from '../src/model.ts';
+import {renderAnalytics,renderHistory} from '../src/analytics.ts';
+const state=initial(), root=document.querySelector('main'), result=document.querySelector('output');
+const day='2024-02-29',start=+new Date(day+'T09:00:00.123'),min=60000;
+const pair=[[start,start+10*min],[start+30*min,start+35*min]];
+const raw='<img src=x onerror=alert(1)>';
+state.tasks.push({id:'t',planId:'jp',catId:'c0',name:raw,minutes:30,done:true,notes:raw,day,subs:[]});
+state.sessions.push({id:'s',name:raw,planId:'jp',catId:'c0',taskId:'t',intervals:structuredClone(pair)});
+let draw=renderAnalytics;
+const ctx={day,state,startTask:()=>{},mutate:async f=>{f(state);draw(root,ctx)}};
+const check=(expr,why)=>{if(!expr)throw Error(why)}, q=s=>root.querySelector(s), click=s=>q(s).click(), tick=()=>new Promise(r=>setTimeout(r));
+function choose(key,value){const el=q(`[data-field=${key}]`);el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));}
+try{
+  const fresh=document.createElement('div'), empty=initial(), freshCtx={...ctx,state:empty};
+  renderAnalytics(fresh,freshCtx);check(fresh.querySelector('[data-mode=planned]').getAttribute('aria-pressed')==='true','new dashboard defaults to planned');
+  fresh.querySelector('[data-mode=actual]').click();check(fresh.querySelector('[data-mode=actual]').getAttribute('aria-pressed')==='true','empty actual is selectable');
+  renderAnalytics(fresh,freshCtx);check(fresh.querySelector('[data-mode=actual]').getAttribute('aria-pressed')==='true','explicit choice survives rerender');
+  draw(root,ctx);check(root.querySelectorAll('.an-cell').length===366,'leap-year calendar');check(q('.an-center strong').textContent==='15 分钟','actual donut');
+  click('[data-mode=planned]');check(q('.an-center strong').textContent==='30 分钟','planned donut');
+  choose('cat','free');check(q('.an-center strong').textContent==='0 分钟','category filter');choose('cat','');
+  click('[data-day="2024-02-29"]');check(q('.an-detail').textContent.includes(raw)&&!q('img'),'safe day drilldown');
+  draw=renderHistory;draw(root,ctx);choose('grain','week');check(root.querySelectorAll('.an-bars').length===8,'weekly trend');
+  click('[data-edit]');let dialog=q('dialog');dialog.querySelector('[name=name]').value='已改名';dialog.querySelector('[type=submit]').click();await tick();
+  check(!q('dialog[open]') && state.sessions[0].name==='已改名' && JSON.stringify(state.sessions[0].intervals)===JSON.stringify(pair),'rename preserves pauses and milliseconds');
+  click('[data-add]');dialog=q('dialog');dialog.querySelector('[name=name]').value='补录';let inputs=dialog.querySelectorAll('[type=datetime-local]');inputs[0].value=day+'T14:00';inputs[1].value=day+'T13:00';dialog.querySelector('[type=submit]').click();await tick();
+  check(dialog.open&&dialog.querySelector('[role=alert]').textContent&&state.sessions.length===1,'invalid interval not committed');inputs[1].value=day+'T14:20';dialog.querySelector('[type=submit]').click();await tick();
+  check(state.sessions.length===2&&q('.an-center strong').textContent==='35 分钟','adding updates dashboard math');
+  const orig=window.confirm;try{window.confirm=()=>false;click('[data-delete=s]');check(state.sessions.length===2,'cancel deletion');window.confirm=()=>true;click('[data-delete=s]');await tick();}finally{window.confirm=orig;}
+  check(state.sessions.length===1&&q('.an-center strong').textContent==='20 分钟','delete updates actual without removing tasks');
+  draw=renderAnalytics;draw(root,ctx);click('[data-mode=actual]');check(q('[data-day="2024-02-29"]').title.includes('20 分钟'),'heatmap recomputes');
+  check(document.documentElement.scrollWidth<=innerWidth,'no page overflow');result.textContent='PASS';
+}catch(e){result.textContent='FAIL: '+e.message;console.error(e);}
+</script></html>

@@ -1,0 +1,72 @@
+<!doctype html><meta charset="utf-8"><title>Learning Space localization tests</title>
+<output>Running</output><main id="graphs"></main>
+<script type="module">
+const result = document.querySelector('output');
+try {
+  const {localize} = await import('../src/i18n.ts');
+  const root = document.querySelector('main');
+  const ctx = {state:{prefs:{lang:'ja'}}};
+  const apply = lang => { ctx.state.prefs.lang = lang; localize(root,ctx); };
+  const eq = (actual, expected, why) => { if (actual !== expected) throw Error(`${why}: expected ${expected}, got ${actual}`); };
+  const tick = () => new Promise(resolve=>setTimeout(resolve,0));
+  root.innerHTML = `<nav><button title="Settings"> Settings <b aria-label="Save">!</b></button></nav>
+    <h2 data-no-i18n>Settings</h2><div contenteditable="plaintext-only">Save</div>
+    <input value="Save" placeholder="Settings"><textarea>Settings</textarea>
+    <select><option value="settings">Settings</option><option selected>Reading</option></select>
+    <select data-no-i18n><option>Save</option></select>`;
+  const button = root.querySelector('button'), icon = button.lastChild, input = root.querySelector('input');
+  const select = root.querySelector('select'); input.focus(); input.value = 'Save!'; input.setSelectionRange(1,2);
+  apply('ja'); apply('ja');
+  eq(button.firstChild.data,' 設定 ','Japanese / whitespace'); eq(button.title,'設定','title');
+  eq(button.lastChild,icon,'nested controls retained'); eq(icon.getAttribute('aria-label'),'保存','accessible label');
+  eq(root.querySelector('h2').textContent,'Settings','user label that matches UI');
+  eq(root.querySelector('[contenteditable]').textContent,'Save','editable text');
+  eq(input.value,'Save!','live input value'); eq(input.placeholder,'設定','placeholder'); eq(input.selectionStart,1,'selection');
+  eq(root.querySelector('textarea').defaultValue,'Settings','textarea default');
+  eq(select.options[0].label,'設定','explicit option caption'); eq(select.options[0].value,'settings','explicit option value'); eq(select.value,'Reading','implicit selected value');
+  eq(select.selectedIndex,1,'selection index'); eq(select.options[1].hasAttribute('value'),false,'implicit option remains implicit');
+  select.options[1].textContent = 'Books'; eq(select.value,'Books','renaming an implicit option updates its value');
+  eq(root.querySelector('select[data-no-i18n]').value,'Save','user option matching UI');
+  apply('zh'); eq(button.firstChild.data,' 设置 ','switch to Chinese');
+  apply('en'); eq(button.firstChild.data,' Settings ','switch back');
+  const dlg = document.createElement('dialog'); dlg.innerHTML='<button>Save</button><p data-no-i18n>Settings</p>'; root.append(dlg);
+  apply('ja'); dlg.querySelector('button').textContent='Settings'; await tick();
+  eq(dlg.querySelector('button').textContent,'設定','new dialog status after render');
+  eq(dlg.querySelector('p').textContent,'Settings','dialog user data');
+  let writes = 0; const watch = new MutationObserver(rs=>writes+=rs.length); watch.observe(root,{subtree:true,attributes:true,childList:true,characterData:true});
+  apply('ja'); await tick(); watch.disconnect(); eq(writes,0,'repeat pass causes no mutations');
+  // Exercise the actual analytics renderer, including local repaints, late
+  // dialogs and user data deliberately identical to translatable interface copy.
+  const {initial} = await import('../src/model.ts');
+  const {renderHistory, renderAnalytics} = await import('../src/analytics.ts');
+  const state=initial(), day='2024-02-29', t=+new Date(day+'T09:00');
+  state.plans[0].name='设置'; state.categories[0].name='计划';
+  state.tasks.push({id:'one',name:'已完成　设置',planId:'jp',catId:'c0',day,minutes:60,done:true,notes:'30 分钟',subs:[{name:'删除',done:false}]});
+  state.sessions.push({id:'s',name:'编辑',planId:'jp',catId:'c0',taskId:'one',intervals:[[t,t+3900000]]});
+  const live={state,day,mutate:async f=>f(state),startTask:()=>{}}; state.prefs.lang='en';
+  const records=JSON.stringify([state.plans,state.categories,state.tasks,state.sessions]);
+  renderHistory(root,live); localize(root,live);
+  const q=s=>root.querySelector(s);
+  eq(q('.an-center strong').textContent,'1 h 5 min','analytics duration');
+  eq(q('[data-field=plan] option:checked').textContent,'设置','user plan');
+  eq(q('.an-legend button span').textContent,'计划','user category');
+  eq(q('.an-list li b').textContent,'编辑','session named Edit');
+  eq(q('.an-list li div > span').textContent.endsWith('已完成　设置'),true,'task with UI-looking prefix');
+  eq(q('.an-list li div > span + small').textContent,'30 分钟','duration-shaped user note');
+  eq(q('[data-bucket]').getAttribute('aria-label').includes('actual'),true,'trend description');
+  q('[data-mode=planned]').click(); await tick(); eq(q('.an-center small').textContent,'Planned study time','analytics repaint');
+  q('[data-edit]').click(); await tick(); eq(q('dialog h2').textContent,'Edit study session','late record dialog');
+  eq(q('dialog [name=name]').value,'编辑','editable session name');
+  eq(q('dialog [name=task] option:checked').textContent,'已完成　设置','linked user task option');
+  q('dialog [data-segment]').click(); await tick(); eq([...root.querySelectorAll('.an-segment')].at(-1).querySelector('button').getAttribute('aria-label'),'Remove this interval','new segment accessible name');
+  state.prefs.lang='ja'; localize(root,live); eq(q('dialog h2').textContent,'学習セッションを編集','switch with open dialog');
+  eq(q('dialog [name=name]').value,'编辑','editor unchanged across switch'); q('dialog').close();
+  renderAnalytics(root,live); localize(root,live);
+  eq(q(`[data-day="${day}"]`).title.includes('1時間5分'),true,'heatmap description');
+  state.prefs.lang='zh';localize(root,live);eq(q(`[data-day="${day}"]`).title,`${day}，学习 1 小时 5 分钟，完成 1 项任务`,'restore source tooltip');
+  eq(JSON.stringify([state.plans,state.categories,state.tasks,state.sessions]),records,'no model writes');
+  root.innerHTML='<section id="timer"><button>设置</button></section><section id="tasks"><label>设置</label></section><dialog class="lt-dialog lt-module">设置</dialog><dialog class="tm-focus">设置</dialog>';
+  state.prefs.lang='en';localize(root,live);eq(root.textContent,'设置设置设置设置','native modules and body dialog classes');
+  result.textContent='PASS';
+} catch(e) { result.textContent='FAIL: '+e.message; console.error(e); }
+</script>

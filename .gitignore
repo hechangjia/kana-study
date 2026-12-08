@@ -3,3 +3,7 @@ node_modules/
 __pycache__/
 .DS_Store
 Thumbs.db
+
+learning-space/dist/
+learning-space/test-results/
+learning-space/docs/brief.md

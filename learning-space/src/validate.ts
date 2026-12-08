@@ -1,0 +1,102 @@
+import { pause, type Preferences, type State } from './model.ts';
+
+type Row = Record<string, unknown>;
+// A v1 backup has only known own fields; never copy arbitrary JSON keys into live state.
+function fields(v: unknown, keys: string): v is Row {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+  const expected = keys.split(' ');
+  return Object.keys(v).length === expected.length && expected.every(k => Object.hasOwn(v, k));
+}
+const text = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0;
+const color = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+const integer = (v: unknown, lo: number, hi = Number.MAX_SAFE_INTEGER): v is number =>
+  typeof v === 'number' && Number.isSafeInteger(v) && v >= lo && v <= hi;
+const flag = (v: unknown) => typeof v === 'boolean';
+function day(v: unknown): boolean {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(v + 'T00:00:00Z');
+  return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
+function list(v: unknown, check: (item: unknown) => boolean): boolean {
+  if (!Array.isArray(v)) return false;
+  for (const item of v) if (!check(item)) return false;
+  return true;
+}
+function identified(v: unknown, keys: string, check: (row: Row) => boolean, ids = new Set<string>()): boolean {
+  return list(v, row => {
+    if (!fields(row, keys) || !text(row.id) || !text(row.name) || ids.has(row.id) || !check(row)) return false;
+    ids.add(row.id);
+    return true;
+  });
+}
+export function validPreferences(v: unknown, planIds: Set<string>): v is Preferences {
+  return fields(v, 'planId theme lang goal thresholds heatColor weekStart clock12 sound notify') &&
+    text(v.planId) && planIds.has(v.planId) && ['system', 'light', 'dark'].some(x => x === v.theme) &&
+    ['zh', 'en', 'ja'].some(x => x === v.lang) && integer(v.goal, 1, 1440) &&
+    Array.isArray(v.thresholds) && v.thresholds.length === 3 && list(v.thresholds, n => integer(n, 1, 1440)) &&
+    v.thresholds[0] < v.thresholds[1] && v.thresholds[1] < v.thresholds[2] && color(v.heatColor) &&
+    integer(v.weekStart, 0, 1) && flag(v.clock12) && flag(v.sound) && flag(v.notify);
+}
+const stamp = (v: unknown): v is number => integer(v, 0, 253402300799999); // Through year 9999.
+function spans(v: unknown): v is [number, number][] {
+  let end = 0;
+  return list(v, p => {
+    if (!Array.isArray(p) || p.length !== 2 || !stamp(p[0]) || !stamp(p[1]) || p[0] < end || p[1] <= p[0]) return false;
+    end = p[1];
+    return true;
+  });
+}
+export function validState(v: unknown): v is State {
+  if (!fields(v, 'version plans categories templates tasks sessions active materialized prefs') || v.version !== 1) return false;
+  const plans = new Set<string>(), cats = new Set<string>(), tasks = new Set<string>(), sessions = new Set<string>();
+  const refs = (r: Row) => text(r.planId) && plans.has(r.planId) && text(r.catId) && cats.has(r.catId);
+  const planned = (r: Row) => refs(r) && integer(r.minutes, 1, 1440);
+  if (!identified(v.plans, 'id name', () => true, plans) || !identified(v.categories, 'id name color', r => color(r.color), cats) ||
+      !cats.has('free') || !validPreferences(v.prefs, plans)) return false;
+  if (!identified(v.templates, 'id name planId catId minutes weekdays', r => planned(r) && Array.isArray(r.weekdays) &&
+      list(r.weekdays, n => integer(n, 0, 6)) && new Set(r.weekdays).size === r.weekdays.length)) return false;
+  if (!identified(v.tasks, 'id name planId catId minutes day done notes subs', r => planned(r) && day(r.day) && flag(r.done) &&
+      typeof r.notes === 'string' && list(r.subs, sub => fields(sub, 'name done') && text(sub.name) && flag(sub.done)), tasks)) return false;
+  const session = (r: Row) => refs(r) && (r.taskId === null || (text(r.taskId) && tasks.has(r.taskId))) && spans(r.intervals);
+  const base = 'id name planId catId taskId intervals';
+  if (!identified(v.sessions, base, r => session(r) && (r.intervals as unknown[]).length > 0, sessions)) return false;
+  if (v.active !== null) {
+    const t = v.active;
+    if (!fields(t, base + ' since limitMs') || !text(t.id) || sessions.has(t.id) || !text(t.name) || !session(t)) return false;
+    const intervals = t.intervals as [number, number][];
+    if (!(t.since === null || (stamp(t.since) && t.since >= (intervals.at(-1)?.[1] ?? 0)))) return false;
+    if (!(t.limitMs === null || (integer(t.limitMs, 1) && intervals.reduce((sum,[a,b]) => sum + b-a, 0) <= t.limitMs))) return false;
+  }
+  if (!Array.isArray(v.materialized) || new Set(v.materialized).size !== v.materialized.length) return false;
+  return list(v.materialized, key => typeof key === 'string' && key.at(-11) === ':' &&
+    plans.has(key.slice(0,-11)) && day(key.slice(-10)));
+}
+
+/** Capture the open segment at export time, not when the backup is eventually opened. */
+export function backupJSON(state: State, now = Date.now()): string {
+  const copy = structuredClone(state);
+  if (copy.active) pause(copy, copy.active.id, now);
+  return JSON.stringify(copy, null, 2);
+}
+export function parseBackup(source: string): State {
+  const data: unknown = JSON.parse(source.replace(/^\uFEFF/, ''));
+  if (!validState(data)) throw new Error('Invalid Learning Space v1 backup');
+  // Older/external backups can have an open interval with no trusted export timestamp.
+  if (data.active) data.active.since = null;
+  return data;
+}
+function csvCell(value: string): string {
+  const unsafe = /^[\s\u0000-\u001f]*[=+@\-＝＋＠－]|^[ \u00a0]*[\r\n\t]/u.test(value);
+  return '"' + (unsafe ? "'" : '') + value.replaceAll('"', '""') + '"';
+}
+/** One row per completed interval: pauses are excluded, and timestamps carry an explicit zone. */
+export function sessionsCSV(state: State): string {
+  const plans = new Map(state.plans.map(r => [r.id, r.name]));
+  const cats = new Map(state.categories.map(r => [r.id, r.name]));
+  const rows = [['会话 ID','学习计划','学习类别','学习内容','任务 ID','开始时间（UTC）','结束时间（UTC）','时长（秒）']];
+  for (const s of state.sessions) for (const [a,b] of s.intervals) {
+    rows.push([s.id, plans.get(s.planId) ?? s.planId, cats.get(s.catId) ?? s.catId, s.name, s.taskId ?? '',
+      new Date(a).toISOString(), new Date(b).toISOString(), String((b-a)/1000)]);
+  }
+  return '\uFEFF' + rows.map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
+}

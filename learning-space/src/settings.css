@@ -1,0 +1,21 @@
+.ls-settings { max-width: 59rem; margin-inline: auto; }
+.ls-settings section { padding-block: 1.4rem; border-top: 1px solid var(--line); }
+.ls-settings form > section:first-child { padding-top: 0; border: 0; }
+.ls-settings section h2 { margin-bottom: .8rem; }
+.ls-settings section > p { color: var(--muted); line-height: 1.55; margin-bottom: .9rem; }
+.ls-settings-fields { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .8rem 2rem; }
+.ls-settings label { display: grid; gap: .3rem; font-size: .9rem; }
+.ls-settings label:has(input[type=checkbox]) { display: flex; align-items: center; gap: .6rem; }
+.ls-settings label input[type=checkbox] { order: -1; }
+.ls-settings fieldset { grid-column: 1/-1; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .8rem; border: 0; min-width: 0; padding: 0; margin: .1rem 0; }
+.ls-settings legend { padding: 0; margin-bottom: .35rem; font-size: .9rem; }
+.ls-settings fieldset label { color: var(--muted); font-size: .82rem; }
+.ls-settings input[type=color] { width: 4.5rem; background: var(--surface); border: 1px solid var(--line); border-radius: .4rem; }
+.ls-settings-fields a { grid-column: 1/-1; font-size: .9rem; }
+.ls-settings-actions { display: flex; flex-wrap: wrap; gap: .65rem; align-items: center; }
+.ls-settings form > .ls-settings-actions { margin-bottom: 1.25rem; }
+.ls-settings [role=status] { color: var(--accent); font-size: .9rem; }
+.ls-settings section > [role=status]:not(:empty) { margin: .6rem 0 0; }
+.ls-settings section > [role=status]:empty { margin: 0; }
+.ls-settings > section:last-child { padding-bottom: 0; }
+@media(max-width:620px) { .ls-settings-fields { grid-template-columns: 1fr; } }
