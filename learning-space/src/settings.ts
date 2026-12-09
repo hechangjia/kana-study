@@ -2,6 +2,7 @@ import { initial, type Context, type State } from './model.ts';
 import { backupJSON, parseBackup, sessionsCSV, validPreferences } from './validate.ts';
 import './settings.css';
 import {calendar} from './calendar';
+import {pendingRound} from './pomodoro';
 import {mergeCSV} from './csv-import';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string) {
@@ -107,11 +108,12 @@ export function renderSettings(root: HTMLElement, ctx: Context) {
     if (selected.size > 32*1024*1024) {status('data',w('文件超过 32 MiB，未导入。','File exceeds 32 MiB. Nothing imported.','32 MiB を超えるため読み込めません。')); return;}
     let next: State;
     try {next = parseBackup(await selected.text());} catch {
-      status('data',w('不是有效的学习空间 v1/v2 备份。现有数据未更改。','Invalid Learning Space v1/v2 backup. Existing data was not changed.','有効な学習スペース v1/v2 バックアップではありません。既存データは変更されていません。')); return;
+      status('data',w('不是有效的学习空间 v1/v2/v3 备份。现有数据未更改。','Invalid Learning Space v1/v2/v3 backup. Existing data was not changed.','有効な学習スペース v1/v2/v3 バックアップではありません。既存データは変更されていません。')); return;
     }
     if (!page.isConnected || replacing) return;
-    const preview = `${next.plans.length} ${w('个计划','plans','件の計画')} · ${next.tasks.length} ${w('个任务','tasks','件のタスク')} · ${next.sessions.length} ${w('条学习记录','sessions','件の学習記録')}`;
-    if (window.confirm(`${selected.name}\n${preview}\n\n`+w('导入将替换本学习空间的全部数据，并下载替换前的备份。导入的计时器将保持暂停。继续吗？','Replace all Learning Space data and download the previous backup? The imported timer will be paused.','学習スペースの全データを置き換えますか？変更前のバックアップをダウンロードし、復元したタイマーは一時停止します。'))) await replace(next,'import');
+    const preview = `${next.plans.length} ${w('个计划','plans','件の計画')} · ${next.tasks.length} ${w('个任务','tasks','件のタスク')} · ${next.sessions.length} ${w('条学习记录','sessions','件の学習記録')} · ${next.journal.length} ${w('篇日志','journal entries','件の日誌')}`;
+    const timerNote = next.active ? w('学习计时将暂停恢复，不补算离开时间。','Study timer restores paused; time away is excluded.','学習タイマーは一時停止で復元し、離席時間は加算しません。') : pendingRound(next)?.restAt!==undefined ? w('休息按原开始时间恢复，不计入学习时长。','The break keeps its original start time and is not study time.','休憩は元の開始時刻を引き継ぎ、学習時間に含みません。') : '';
+    if (window.confirm(`${selected.name}\n${preview}${timerNote?"\n"+timerNote:""}\n\n`+w('导入将替换本学习空间的全部数据，并下载替换前的备份。继续吗？','Replace all Learning Space data and download the previous backup?','学習スペースの全データを置き換えますか？変更前のバックアップをダウンロードします。'))) await replace(next,'import');
   };
   data.append(button(w('下载 JSON 备份','Download JSON backup','JSON バックアップ'),()=>exportFile('json')),button(w('导出学习记录 CSV','Export sessions CSV','記録を CSV 出力'),()=>exportFile('csv')),
     button(w('从 JSON 恢复','Restore from JSON','JSON から復元'),()=>file.click()),file);
