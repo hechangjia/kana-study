@@ -60,7 +60,7 @@ const options=(entries:readonly (readonly [string,string])[],value:string)=>entr
 const names=(items:readonly {id:string;name:string}[]):[string,string][]=>items.map(i=>[i.id,i.name]);
 const pick=(key:string,label:string,opts:readonly (readonly [string,string])[],v:string)=>`<label class="an-pick"><span>${label}</span><select data-field="${key}">${options(opts,v)}</select></label>`;
 const periods=[['day','当日'],['week','本周'],['month','本月'],['year','本年'],['all','全部时间']] as const;
-type View={plan:string; defaultPlan:string; cat:string; year:number; day:string; anchor:string; today:string; period:Period; mode:Mode; grain:Grain; detail:boolean; slice:string|null; review:"week"|"month"; drillPage:number};
+type View={plan:string; defaultPlan:string; cat:string; year:number; day:string; anchor:string; today:string; period:Period; mode:Mode; grain:Grain; detail:boolean; slice:string|null; review:import('./analytics-review.ts').ReviewUnit; drillPage:number};
 const views=new WeakMap<HTMLElement,Partial<Record<'dashboard'|'history',View>>>();
 function balance(state:State,ix:Index,v:View){
   const l=words(state),time=(ms:number)=>timeText(state,ms);

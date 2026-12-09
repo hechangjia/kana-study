@@ -31,3 +31,9 @@ test('a live partial day compares saved time through the same local clock time, 
   assert.deepEqual([r.matched.actual,r.previous.actual,r.previous.active,r.previous.cats.get('c0')?.actual],[60*m,15*m,1,15*m]);
   r=analytics.reviewPeriod(ix,'week','2024-03-12',1,'2024-03-13',through+86400000);assert.equal(r.previous.actual,180*m);
 });
+test('annual report keeps leap day, limits comparison to equal days and exports the annual heading',async()=>{
+  const s=initial();s.prefs.lang='en';s.tasks.push(task('2024-12-31',60),task('2024-02-29',10),task('2023-12-31',20));
+  const ix=analytics.buildIndex(s),r=analytics.reviewPeriod(ix,'year','2024-12-31',1,'2025-01-02');
+  assert.deepEqual([r.total.days,r.total.planned,r.matched.end,r.matched.planned,r.previous.end,r.previous.planned],[366,70*m,'2024-12-30',10*m,'2023-12-31',20*m]);
+  const {reviewFile}=await import('../src/review-file.ts');assert.match(reviewFile(s,ix,'year','2024-12-31','2025-01-02','',''),/^# Annual review/);
+});
