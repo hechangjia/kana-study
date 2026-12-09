@@ -1,6 +1,7 @@
 import { begin, elapsed, finish, pause, resume, type Context, type State, type Timer } from './model';
 import {pendingRound,startRest,closeRound} from './pomodoro';
 import './timer.css';
+import {supportsFloatingTimer,toggleFloatingTimer,paintFloatingTimer,floatingIsOpen} from './floating-timer';
 import { focusDisplay, paintFocusFace } from './focus-display';
 import {continueFrom} from './rhythm';
 
@@ -11,6 +12,7 @@ let focusMinutes='25', breakMinutes='5', pendingId:string|undefined;
 const words = {
   title: ['学习计时','Study timer','学習タイマー'], clock: ['时钟','Clock','時計'], stopwatch: ['正计时','Stopwatch','ストップウォッチ'], countdown: ['倒计时','Countdown','カウントダウン'],
   pomodoro:['番茄钟','Pomodoro','ポモドーロ'], studyMin:['专注分钟','Focus minutes','集中（分）'],restMin:['休息分钟','Break minutes','休憩（分）'],takeBreak:['开始休息','Start break','休憩する'],nextRound:['开始下一轮','Start next round','次のセットを開始'],endCycle:['结束本组','End cycle','セットを終了'],roundDone:['本轮已保存，可休息或继续','Round saved. Rest or continue.','記録しました。休憩または続行できます'],resting:['休息中 · 不计学习时长','On break · not study time','休憩中・学習時間に含みません'],restDone:['休息结束，准备好再开始','Break complete. Start when ready.','休憩終了。準備ができたら開始してください'],
+  pip: ['悬浮计时器','Floating timer','フローティングタイマー'], pipDenied: ['浏览器未能打开小窗，原计时不受影响。','Floating timer unavailable. Your timer is unchanged.','小窓を開けません。計測には影響しません。'],
   focus: ['专注模式','Focus mode','集中モード'], close: ['退出专注','Exit focus','集中モードを閉じる'], full: ['全屏','Full screen','全画面'], exitFull: ['退出全屏','Exit full screen','全画面を解除'],
   start: ['开始','Start','開始'], pause: ['暂停','Pause','一時停止'], resume: ['继续','Resume','再開'], finish: ['结束并保存','Finish','終了して保存'], reset: ['重置','Reset','リセット'],
   free: ['自由学习','Free study','自由学習'], task: ['学习任务','Study task','学習タスク'], minutes: ['分钟','Minutes','分'], planned: ['使用计划时长','Use planned duration','予定時間を使う'],
@@ -223,6 +225,7 @@ function draw(ctx: Context,host: HTMLElement,focus: boolean) {
     if(document.fullscreenEnabled) header.append(btn(tr(ctx,document.fullscreenElement?'exitFull':'full'),()=>void toggleFullscreen(),'full'));
     header.append(btn(tr(ctx,'close'),()=>dialog?.close(),'close'));
   } else header.append(btn(tr(ctx,'focus'),openFocus,'focus'));
+  if(supportsFloatingTimer())header.append(btn(tr(ctx,'pip'),()=>{void toggleFloatingTimer().then(()=>paint(current,Date.now())).catch(()=>say(tr(current,'pipDenied')))},'pip'));
   if(!focus) {
     const modes=element('div','tm-modes'); modes.setAttribute('role','group');modes.setAttribute('aria-label',tr(ctx,'title'));
     for(const m of ['clock','stopwatch','countdown','pomodoro'] as const) {
@@ -257,7 +260,9 @@ function paint(ctx: Context,now: number) {
   const round=mode==='pomodoro'?pendingRound(ctx.state):undefined,restLeft=round?.restAt===undefined?null:Math.max(0,round.restAt+round.restMinutes!*MIN-now);
   const display=round?duration(restLeft??0,true):mode==='pomodoro'?duration(t?(t.limitMs??0)-used:(Number(focusMinutes)||0)*MIN,true):clock ? `${pad(ctx.state.prefs.clock12?(h%12||12):h)}:${pad(date.getMinutes())}:${pad(date.getSeconds())}` : mode==='countdown' ? duration(t && t.limitMs!==null?t.limitMs-used:(Number(minutes)||0)*MIN,true) : duration(used);
   const caption=round?tr(ctx,restLeft===null?'roundDone':restLeft>0?'resting':'restDone'):clock ? `${ctx.state.prefs.clock12?(h<12?'AM · ':'PM · '):''}${dateFormat.format(date)}` : tr(ctx,t?(t.since===null?'paused':'running'):'ready');
+  paintFloatingTimer(display,caption,tr(ctx,'pip'),ctx.state.prefs.lang);
   for(const host of [panel,dialog]) if(host?.isConnected) {
+    const pip=host.querySelector('[data-tm-key=pip]'),pressed=String(floatingIsOpen());if(pip&&pip.getAttribute('aria-pressed')!==pressed)pip.setAttribute('aria-pressed',pressed);
     const face=host.querySelector<HTMLElement>('.tm-face');
     if(face && host===dialog) paintFocusFace(face,display);else setText(face,display);
     setText(host.querySelector('.tm-caption'),caption);

@@ -92,3 +92,15 @@ test('two app tabs racing a restored deadline commit one IndexedDB session and a
   const saved=await a.evaluate(()=>record());assert.equal(saved.sessions.length,1);assert.equal(saved.active,null);const [[from,to]]=saved.sessions[0].intervals;assert.equal(to-from,5*60000);
   const counts=await Promise.all([a,b].map(p=>p.evaluate(()=>[alerts,chimes])));assert.deepEqual(counts[0].map((n,i)=>n+counts[1][i]),[1,1]);
 });
+test('native floating timer mirrors pause and reload keeps session without reopening PiP',async t=>{
+  const p=await pageFor(t);await p.evaluate(()=>ui.start());const open=p.locator('[data-tm-key=pip]');assert.equal(await open.count(),1);await open.click();
+  const face=()=>p.evaluate(()=>window.documentPictureInPicture.window?.document.querySelector('[role=timer]')?.textContent);
+  assert.equal(await face(),'30:00');await p.evaluate(()=>ui.advance(65000));assert.equal(await face(),'28:55');
+  await p.locator('[data-tm-key=pause]').click();await p.evaluate(()=>ui.advance(15000));assert.equal(await face(),'28:55');
+  assert.equal(await p.evaluate(()=>window.documentPictureInPicture.window.document.body.textContent.includes('Paused')),true);
+  await p.evaluate(()=>window.documentPictureInPicture.window.close());await p.waitForFunction(()=>!window.documentPictureInPicture.window);await p.locator('[data-tm-key=resume]').click();await open.click();await p.reload();assert.deepEqual(await p.evaluate(()=>[!!ui.db.active,ui.db.sessions.length,!!window.documentPictureInPicture.window]),[true,0,false]);
+});
+test('floating timer omitted without API; denial leaves timer intact',async t=>{
+  const p=await pageFor(t);await p.addInitScript(()=>Object.defineProperty(window,'documentPictureInPicture',{configurable:true,value:undefined}));await p.reload();assert.equal(await p.locator('[data-tm-key=pip]').count(),0);
+  await p.evaluate(()=>{Object.defineProperty(window,'documentPictureInPicture',{value:{requestWindow:async()=>{throw Error('blocked')}}});ui.start()});await p.locator('[data-tm-key=pip]').click();assert.match(await p.locator('.tm-status').innerText(),/unavailable/);assert.equal(await p.evaluate(()=>!!ui.db.active),true);
+});
