@@ -7,7 +7,7 @@ export default {async fetch(req,env){
  if(origin&&origin!==env.APP_ORIGIN)return reply(403);
  if(origin)headers['Access-Control-Allow-Origin']=origin;
  if(req.method==='OPTIONS'){headers['Access-Control-Allow-Headers']='Authorization,Content-Type,If-Match';headers['Access-Control-Allow-Methods']='GET,PUT,OPTIONS';return reply(204)}
- if(!env.SYNC_TOKEN||env.SYNC_TOKEN.length<32)return reply(503);
+ if(!env.SYNC_TOKEN)return reply(503);
  const a=req.headers.get('Authorization')||'';
  const eq=crypto.subtle.timingSafeEqual(await digest(a),await digest('Bearer '+env.SYNC_TOKEN));if(!eq)return reply(401);
  if(req.method==='GET'){const row=await env.DB.prepare('SELECT rev,body FROM workspace WHERE id=1').first();return reply(200,row||{rev:0,body:null})}
