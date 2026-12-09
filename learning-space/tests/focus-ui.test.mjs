@@ -100,5 +100,18 @@ test('wake state follows the sentinel, including system release, toggle off, and
   }}})});const d=await open(p),button=d.getByRole('button',{name:'Keep screen awake'});
   await button.click();assert.equal(await button.getAttribute('aria-pressed'),'true');await p.evaluate(()=>sentinel.release());assert.equal(await button.getAttribute('aria-pressed'),'false');
   await button.click();await button.click();assert.equal(await button.getAttribute('aria-pressed'),'false');await button.click();await p.keyboard.press('Escape');await d.waitFor({state:'detached'});
-  assert.equal(await p.evaluate(()=>releases),3);
+  await p.waitForFunction(()=>window.releases===3);
+});
+test('59 to 00 turns two pairs around the center hinge in two visible stages',async t=>{
+  const p=await pageFor(t);await p.emulateMedia({reducedMotion:'no-preference'});await p.evaluate(()=>app.tick(59000));
+  const d=await open(p);await d.getByLabel('Clock face').selectOption('flip');
+  // Use an elapsed clock so the rollover is independent of locale and wall time.
+  await p.evaluate(()=>{app.begin(null);app.tick(5999000)});
+  const time=d.getByRole('timer');assert.equal(await time.textContent(),'01:39:59');await p.evaluate(()=>app.tick(1000));assert.equal(await time.textContent(),'01:40:00');
+  const result=await time.evaluate(el=>Array.from(el.querySelectorAll('.tm-flip-tile'),tile=>{
+    const leaves=tile.getAnimations({subtree:true});return leaves.map(a=>{a.pause();return a.animationName}).sort();
+  }));assert.deepEqual(result,[[],['tm-land','tm-lift'],['tm-land','tm-lift']]);
+  const check=await time.evaluate(el=>{const tile=el.lastElementChild;const upper=tile.querySelector('.tm-flip-upper'),lower=tile.querySelector('.tm-flip-lower');const [lift,land]=[upper,lower].map(x=>x.getAnimations()[0]);lift.currentTime=140;land.currentTime=390;return [upper.dataset.value,lower.dataset.value,getComputedStyle(upper).transform,getComputedStyle(lower).transform]});
+  assert.deepEqual(check.slice(0,2),['59','00']);for(const transform of check.slice(2))assert.match(transform,/^matrix3d/);
+  await p.emulateMedia({reducedMotion:'reduce'});assert.equal(await time.evaluate(el=>el.getAnimations({subtree:true}).length),0);
 });

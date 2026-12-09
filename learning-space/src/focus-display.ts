@@ -108,7 +108,21 @@ export function focusDisplay(dialog:HTMLDialogElement) {
   };
 }
 
-/** Only changed pairs get a new tile and a single fold animation. */
+// The base text is the only accessible value. The three clipped leaves are visual copies.
+function flipTile(pair:string, previous?:string){
+  const tile=document.createElement('span');tile.className='tm-flip-tile';tile.textContent=pair;
+  if(previous===undefined || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches)return tile;
+  for(const [side,value] of [['back',previous],['upper',previous],['lower',pair]]){
+    const leaf=document.createElement('span');leaf.className='tm-flip-leaf tm-flip-'+side;
+    leaf.dataset.value=value;leaf.setAttribute('aria-hidden','true');tile.append(leaf);
+    if(side==='lower'){
+      const settle=()=>tile.replaceChildren(pair);
+      leaf.addEventListener('animationend',settle,{once:true});leaf.addEventListener('animationcancel',settle,{once:true});
+    }
+  }
+  return tile;
+}
+/** Only changed pairs get a new tile and a two-stage hinge animation. */
 export function paintFocusFace(face:HTMLElement, value:string) {
   const style=display?.face??'minimal';
   if(face.dataset.style===style && face.dataset.time===value)return;
@@ -118,12 +132,11 @@ export function paintFocusFace(face:HTMLElement, value:string) {
   if(!sameFace || face.childElementCount!==parts.length*2-1){
     face.replaceChildren();parts.forEach((pair,i)=>{
       if(i){const colon=document.createElement('span');colon.textContent=':';face.append(colon)}
-      const tile=document.createElement('span');tile.className='tm-flip-tile';tile.textContent=pair;face.append(tile);
+      face.append(flipTile(pair));
     });return;
   }
   parts.forEach((pair,i)=>{
     const old=face.children[i*2];if(old.textContent===pair)return;
-    const tile=document.createElement('span');tile.className='tm-flip-tile';tile.dataset.before=old.textContent??'';
-    tile.textContent=pair;old.replaceWith(tile);
+    old.replaceWith(flipTile(pair,old.textContent??''));
   });
 }
