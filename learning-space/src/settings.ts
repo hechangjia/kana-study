@@ -1,3 +1,4 @@
+import {download} from './download';
 import { initial, type Context, type State } from './model.ts';
 import { backupJSON, parseBackup, sessionsCSV, validPreferences } from './validate.ts';
 import './settings.css';
@@ -9,13 +10,6 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
   return node;
-}
-function download(body: string, format: 'json'|'csv', label: string) {
-  const url = URL.createObjectURL(new Blob([body], {type: format === 'json' ? 'application/json' : 'text/csv;charset=utf-8'}));
-  const a = el('a'); a.href = url;
-  a.download = `learning-space-${label}-${new Date().toISOString().replace(/[:.]/g,'-')}.${format}`;
-  a.hidden = true; document.body.append(a);
-  try { a.click(); } finally { a.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 60_000); }
 }
 function button(label: string, fn: () => void) {
   const b = el('button', label); b.type = 'button'; b.onclick = fn; return b;
