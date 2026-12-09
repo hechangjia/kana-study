@@ -155,7 +155,7 @@ function editor(host:HTMLElement,ctx:Context,v:View,record:Session|undefined,sav
   form.querySelector<HTMLButtonElement>('[data-cancel]')!.onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();
   form.onsubmit=async e=>{e.preventDefault(); if(submit.disabled)return;submit.disabled=true;
     try{const rows=[...list.children]; const intervals=readIntervals(rows.map(r=>{const fields=r.querySelectorAll('input');return [fields[0].value,fields[1].value];}),rows.map(r=>originals.get(r)));
-      const next:Session={...(record?.nextStep?{nextStep:record.nextStep}:{}),...(record?.goalMs!==undefined && JSON.stringify(intervals)===JSON.stringify(record.intervals)?{goalMs:record.goalMs}:{}),id:record?.id??crypto.randomUUID(),name:name.value.trim(),planId:planInput.value,catId:catInput.value,taskId:task.value||null,intervals};
+      const next:Session={...(record?.nextStep?{nextStep:record.nextStep}:{}),...(record?.goalMs!==undefined && JSON.stringify(intervals)===JSON.stringify(record.intervals)?{goalMs:record.goalMs,...(record.restMinutes?{restMinutes:record.restMinutes,restAt:record.restAt,restClosed:record.restClosed}:{})}:{}),id:record?.id??crypto.randomUUID(),name:name.value.trim(),planId:planInput.value,catId:catInput.value,taskId:task.value||null,intervals};
       if(intervals[0][0]<0) throw Error('仅支持补录 1970 年起的学习记录。');
       if(!next.name) throw Error('请输入会话名称。');
       if(intervals.at(-1)![1]>Date.now()) throw Error('不能补录尚未发生的学习时段。');

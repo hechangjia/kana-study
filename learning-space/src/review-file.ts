@@ -13,7 +13,7 @@ export function reviewFile(s:State,index:Index,unit:ReviewUnit,anchor:string,tod
  const title=reviewTitle(s,unit);
  const lines=[`# ${title} · ${anchor}`,'',`${l('计划','Plan','計画')}: ${plain(s.plans.find(p=>p.id===plan)?.name??l('全部','All','すべて'))} · ${l('类别','Category','カテゴリー')}: ${plain(s.categories.find(c=>c.id===cat)?.name??l('全部','All','すべて'))}`,''];
  for(const [name,p] of [[l('本期累计','Period to date','当期累計'),total],[l('本期可比','Matched current','当期比較'),matched],[l('上期同期','Matched previous','前期比較'),previous]] as const){
-  lines.push(`## ${name}`,p.days?`${p.start} – ${p.end}${p.cutoff!==undefined?' · '+new Date(p.cutoff).toLocaleTimeString(s.prefs.lang):''}`:'—',`- ${l('实际学习','Actual study','学習実績')}: ${time(p.actual)}`,`- ${l('计划时长','Planned time','学習予定')}: ${time(p.planned)}`,`- ${l('已完成任务','Completed tasks','完了タスク')}: ${p.done}/${p.count}`,'');
+  lines.push(`## ${name}`,p.days?`${p.start} – ${p.end}${p.cutoff!==undefined?' · '+new Date(p.cutoff).toLocaleTimeString(s.prefs.lang):''}`:'—',`- ${l('实际学习','Actual study','学習実績')}: ${time(p.actual)}`,`- ${l('计划时长','Planned time','学習予定')}: ${time(p.planned)}`,`- ${l('完成番茄轮数','Completed focus rounds','完了したポモドーロ')}: ${p.rounds}`,`- ${l('已完成任务','Completed tasks','完了タスク')}: ${p.done}/${p.count}`,'');
  }
  lines.push(`## ${l('本期分类','Categories this period','当期カテゴリー')}`);
  for(const c of s.categories){const v=total.cats.get(c.id);if(v)lines.push(`- ${plain(c.name)}: ${time(v.actual)} / ${time(v.planned)} (${l('实际 / 计划','actual / planned','実績 / 予定')})`)}

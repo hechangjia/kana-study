@@ -72,13 +72,15 @@ export function validState(v: unknown): v is State {
   const base = 'id name planId catId taskId intervals';
   if (!list(v.sessions, row => {
     if (!row || typeof row !== 'object') return false;
-    const {goalMs,nextStep,...required}=row as Row;
-    return (goalMs===undefined||integer(goalMs,0)) && (nextStep===undefined||(typeof nextStep==='string'&&nextStep.length<=300)) &&
+    const {goalMs,nextStep,restMinutes,restClosed,restAt,...required}=row as Row;
+    return (restMinutes===undefined?restClosed===undefined&&restAt===undefined:integer(restMinutes,1,1440)&&integer(goalMs,1)&&spans(required.intervals)&&(required.intervals as [number,number][]).reduce((n,[a,b])=>n+b-a,0)===goalMs&&(restAt===undefined||stamp(restAt))&&(restClosed===undefined||restClosed===true)) && (goalMs===undefined||integer(goalMs,0)) && (nextStep===undefined||(typeof nextStep==='string'&&nextStep.length<=300)) &&
       identified([required],base,r=>session(r)&&(r.intervals as unknown[]).length>0,sessions);
   })) return false;
   if (v.active !== null) {
-    const t = v.active;
-    if (!fields(t, base + ' since limitMs') || !text(t.id) || sessions.has(t.id) || !text(t.name) || !session(t)) return false;
+    const t = v.active as Row;
+    if (!t || typeof t!=='object' || Array.isArray(t))return false;
+    const {restMinutes,...core}=t as Row;
+    if ((restMinutes!==undefined&&(!integer(restMinutes,1,1440)||core.limitMs===null))||!fields(core, base + ' since limitMs') || !text(t.id) || sessions.has(t.id) || !text(t.name) || !session(t)) return false;
     const intervals = t.intervals as [number, number][];
     if (!(t.since === null || (stamp(t.since) && t.since >= (intervals.at(-1)?.[1] ?? 0)))) return false;
     if (!(t.limitMs === null || (integer(t.limitMs, 1) && intervals.reduce((sum,[a,b]) => sum + b-a, 0) <= t.limitMs))) return false;

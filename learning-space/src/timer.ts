@@ -1,13 +1,16 @@
 import { begin, elapsed, finish, pause, resume, type Context, type State, type Timer } from './model';
+import {pendingRound,startRest,closeRound} from './pomodoro';
 import './timer.css';
 import { focusDisplay, paintFocusFace } from './focus-display';
 import {continueFrom} from './rhythm';
 
 const MIN = 60_000, AWAY = 4 * 60 * MIN;
 const presets = [5, 15, 25, 30, 45, 60, 90];
-type Mode = 'clock' | 'stopwatch' | 'countdown';
+type Mode = 'clock' | 'stopwatch' | 'countdown' | 'pomodoro';
+let focusMinutes='25', breakMinutes='5', pendingId:string|undefined;
 const words = {
   title: ['学习计时','Study timer','学習タイマー'], clock: ['时钟','Clock','時計'], stopwatch: ['正计时','Stopwatch','ストップウォッチ'], countdown: ['倒计时','Countdown','カウントダウン'],
+  pomodoro:['番茄钟','Pomodoro','ポモドーロ'], studyMin:['专注分钟','Focus minutes','集中（分）'],restMin:['休息分钟','Break minutes','休憩（分）'],takeBreak:['开始休息','Start break','休憩する'],nextRound:['开始下一轮','Start next round','次のセットを開始'],endCycle:['结束本组','End cycle','セットを終了'],roundDone:['本轮已保存，可休息或继续','Round saved. Rest or continue.','記録しました。休憩または続行できます'],resting:['休息中 · 不计学习时长','On break · not study time','休憩中・学習時間に含みません'],restDone:['休息结束，准备好再开始','Break complete. Start when ready.','休憩終了。準備ができたら開始してください'],
   focus: ['专注模式','Focus mode','集中モード'], close: ['退出专注','Exit focus','集中モードを閉じる'], full: ['全屏','Full screen','全画面'], exitFull: ['退出全屏','Exit full screen','全画面を解除'],
   start: ['开始','Start','開始'], pause: ['暂停','Pause','一時停止'], resume: ['继续','Resume','再開'], finish: ['结束并保存','Finish','終了して保存'], reset: ['重置','Reset','リセット'],
   free: ['自由学习','Free study','自由学習'], task: ['学习任务','Study task','学習タスク'], minutes: ['分钟','Minutes','分'], planned: ['使用计划时长','Use planned duration','予定時間を使う'],
@@ -25,7 +28,7 @@ const words = {
 type Word = keyof typeof words;
 const tr = (ctx: Context, key: Word) => words[key][({zh:0,en:1,ja:2})[ctx.state.prefs.lang] ?? 0];
 const nameOf = (ctx: Context, t: Timer) => !t.taskId && t.name === '自由学习' ? tr(ctx,'free') : t.name;
-const modeOf = (t: Timer): Mode => t.limitMs === null ? 'stopwatch' : 'countdown';
+const modeOf = (t: Timer): Mode => t.restMinutes ? 'pomodoro' : t.limitMs === null ? 'stopwatch' : 'countdown';
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') {
   const el = document.createElement(tag); if (cls) el.className = cls; if (text) el.textContent = text; return el;
 }
@@ -79,14 +82,14 @@ function reconcile(ctx: Context, t: Timer) {
   }).then(()=>{if(result) announce(ctx,result.title,result.sound,result.notify)})
     .catch(()=>say(tr(ctx,'failed'))).finally(()=>{if(completing===t.id) completing=undefined});
 }
-function start(ctx: Context, id: string|null, limit: number|null|'planned') {
+function start(ctx: Context, id: string|null, limit: number|null|'planned',rest?:number) {
   if(ctx.state.active) { say(tr(ctx,'conflict')); return; }
   const plan=ctx.state.prefs.planId, day=ctx.day;
   primeSound(ctx); say('');
   save(ctx,s=>{
     const task=id===null ? null : s.tasks.find(x=>x.id===id && x.planId===plan && x.day===day);
     if(s.active || s.prefs.planId!==plan || (id!==null && !task)) return;
-    begin(s,id,limit==='planned' ? task!.minutes*MIN : limit,Date.now());
+    begin(s,id,limit==='planned' ? task!.minutes*MIN : limit,Date.now(),rest);
   });
 }
 export function restartSession(ctx:Context,id:string,limit:number|null){primeSound(ctx);save(ctx,s=>continueFrom(s,id,ctx.day,limit,Date.now()))}
@@ -129,8 +132,9 @@ function act(ctx: Context,t: Timer,action: Action) {
 }
 function observe(ctx: Context,now: number) {
   const t=ctx.state.active;
+  const pending=pendingRound(ctx.state);if(pending?.id!==pendingId){pendingId=pending?.id;if(pending)mode='pomodoro'}
   if(t?.id!==activeId) {
-    activeId=t?.id; if(t) {mode=modeOf(t);taskId=t.taskId??'';if(t.limitMs!==null) minutes=String(Math.max(1,Math.ceil(t.limitMs/MIN)));notice='';}
+    activeId=t?.id; if(t) {mode=modeOf(t);taskId=t.taskId??'';if(t.restMinutes){focusMinutes=String(t.limitMs!/MIN);breakMinutes=String(t.restMinutes)}else if(t.limitMs!==null) minutes=String(Math.max(1,Math.ceil(t.limitMs/MIN)));notice='';}
     reviewId=undefined;
   }
   if(!t || t.limitMs!==null || t.since===null) { seenId=undefined; reviewId=undefined; return; }
@@ -162,6 +166,12 @@ async function toggleFullscreen() {
   } catch { say(tr(current,'noFull')); }
 }
 function startSetup() {
+  if(mode==='pomodoro'){
+    if(pendingRound(current.state))return;
+    const n=Number(focusMinutes),b=Number(breakMinutes);
+    if(![n,b].every(v=>Number.isInteger(v)&&v>=1&&v<=1440)){say(tr(current,'invalid'));return}
+    start(current,taskId||null,n*MIN,b);return;
+  }
   const n=Number(minutes);
   if(mode==='countdown' && (!Number.isInteger(n)||n<1||n>1440)) {say(tr(current,'invalid'));panel?.querySelector<HTMLInputElement>('input')?.reportValidity();return;}
   start(current,taskId||null,mode==='countdown'?n*MIN:null);
@@ -171,6 +181,9 @@ function setup(ctx: Context,host: HTMLElement) {
   select.add(new Option(tr(ctx,'free'),'')); for(const t of tasks) select.add(new Option(t.name,t.id));
   select.value=taskId; select.onchange=()=>{taskId=select.value;sync(current)};
   const field=element('label','tm-field',tr(ctx,'task')); field.append(select);host.append(field);
+  if(mode==='pomodoro'){
+    const fields=element('div','tm-actions');for(const key of ['studyMin','restMin'] as const){const label=element('label','tm-field',tr(ctx,key)),input=element('input');input.type='number';input.min='1';input.max='1440';input.step='1';input.required=true;input.value=key==='studyMin'?focusMinutes:breakMinutes;input.dataset.tmKey=key;input.oninput=()=>{if(key==='studyMin')focusMinutes=input.value;else breakMinutes=input.value;paint(ctx,Date.now())};label.append(input);fields.append(label)}host.append(fields);
+  }
   if(mode==='countdown') {
     const row=element('div','tm-presets');
     for(const n of presets) {
@@ -196,7 +209,7 @@ function actions(ctx: Context,t: Timer,host: HTMLElement,focus: boolean) {
     const key=t.since===null?'resume':'pause';row.append(action(key,true),action('finish'));
     if(!focus) {
       row.append(action('reset'));
-      if(t.limitMs!==null) for(const key of ['subtract','add'] as const) {
+      if(t.limitMs!==null&&!t.restMinutes) for(const key of ['subtract','add'] as const) {
         const b=action(key);b.textContent=key==='add'?'+1':'−1'; b.setAttribute('aria-label',tr(ctx,key));b.title=tr(ctx,key);row.append(b);
       }
     }
@@ -212,7 +225,7 @@ function draw(ctx: Context,host: HTMLElement,focus: boolean) {
   } else header.append(btn(tr(ctx,'focus'),openFocus,'focus'));
   if(!focus) {
     const modes=element('div','tm-modes'); modes.setAttribute('role','group');modes.setAttribute('aria-label',tr(ctx,'title'));
-    for(const m of ['clock','stopwatch','countdown'] as const) {
+    for(const m of ['clock','stopwatch','countdown','pomodoro'] as const) {
       const b=btn(tr(ctx,m),()=>chooseMode(m),m);b.setAttribute('aria-pressed',String(m===mode));b.disabled=!!t && m!=='clock' && m!==modeOf(t);modes.append(b);
     }
     body.append(modes);
@@ -224,7 +237,9 @@ function draw(ctx: Context,host: HTMLElement,focus: boolean) {
     const planned=t.limitMs ?? ((ctx.state.tasks.find(x=>x.id===t.taskId)?.minutes??0)*MIN);
     if(planned>0) {const progress=element('progress','tm-progress');progress.max=planned;progress.setAttribute('aria-label',tr(ctx,'progress'));body.append(progress);}
   }
-  if(t && (!clock||focus||reviewId===t.id)) actions(ctx,t,body,focus);
+  const round=mode==='pomodoro'?pendingRound(ctx.state):undefined;
+  if(round){const row=element('div','tm-actions');if(round.restAt===undefined)row.append(btn(tr(ctx,'takeBreak'),()=>save(current,s=>startRest(s,round.id,Date.now())),'takeBreak',true));row.append(btn(tr(ctx,'nextRound'),()=>{primeSound(current);save(current,s=>{const prior=pendingRound(s);if(prior?.id!==round.id||prior.planId!==s.prefs.planId)return;const id=s.tasks.find(t=>t.id===prior.taskId&&t.day===current.day)?.id??null;begin(s,id,prior.goalMs!,Date.now(),prior.restMinutes)})},'nextRound',round.restAt!==undefined),btn(tr(ctx,'endCycle'),()=>save(current,s=>closeRound(s,round.id)),'endCycle'));if(round.planId!==ctx.state.prefs.planId)row.querySelector<HTMLButtonElement>('[data-tm-key=nextRound]')!.disabled=true;body.append(row)}
+  else if(t && (!clock||focus||reviewId===t.id)) actions(ctx,t,body,focus);
   else if(!clock) { if(focus) body.append(btn(tr(ctx,'start'),startSetup,'start',true));else setup(ctx,body); }
   if(!focus) body.append(element('p','tm-keys',tr(ctx,'keys')));
   const status=element('p','tm-status',notice);status.setAttribute('role','status'); body.append(status);
@@ -239,8 +254,9 @@ function paint(ctx: Context,now: number) {
   const t=ctx.state.active, used=t?elapsed(t,now):0, date=new Date(now), clock=mode==='clock';
   if(locale!==ctx.state.prefs.lang || !dateFormat) {locale=ctx.state.prefs.lang;dateFormat=new Intl.DateTimeFormat(locale,{month:'long',day:'numeric',weekday:'long',year:'numeric'});}
   const h=date.getHours(),pad=(n:number)=>String(n).padStart(2,'0');
-  const display=clock ? `${pad(ctx.state.prefs.clock12?(h%12||12):h)}:${pad(date.getMinutes())}:${pad(date.getSeconds())}` : mode==='countdown' ? duration(t && t.limitMs!==null?t.limitMs-used:(Number(minutes)||0)*MIN,true) : duration(used);
-  const caption=clock ? `${ctx.state.prefs.clock12?(h<12?'AM · ':'PM · '):''}${dateFormat.format(date)}` : tr(ctx,t?(t.since===null?'paused':'running'):'ready');
+  const round=mode==='pomodoro'?pendingRound(ctx.state):undefined,restLeft=round?.restAt===undefined?null:Math.max(0,round.restAt+round.restMinutes!*MIN-now);
+  const display=round?duration(restLeft??0,true):mode==='pomodoro'?duration(t?(t.limitMs??0)-used:(Number(focusMinutes)||0)*MIN,true):clock ? `${pad(ctx.state.prefs.clock12?(h%12||12):h)}:${pad(date.getMinutes())}:${pad(date.getSeconds())}` : mode==='countdown' ? duration(t && t.limitMs!==null?t.limitMs-used:(Number(minutes)||0)*MIN,true) : duration(used);
+  const caption=round?tr(ctx,restLeft===null?'roundDone':restLeft>0?'resting':'restDone'):clock ? `${ctx.state.prefs.clock12?(h<12?'AM · ':'PM · '):''}${dateFormat.format(date)}` : tr(ctx,t?(t.since===null?'paused':'running'):'ready');
   for(const host of [panel,dialog]) if(host?.isConnected) {
     const face=host.querySelector<HTMLElement>('.tm-face');
     if(face && host===dialog) paintFocusFace(face,display);else setText(face,display);
@@ -252,7 +268,7 @@ function sync(ctx: Context) {
   current=ctx;const now=Date.now(), t=ctx.state.active;observe(ctx,now);
   const tasks=!t && mode!=='clock'?chooseTasks(ctx):[];
   if(!t && taskId && mode!=='clock' && !tasks.some(x=>x.id===taskId)) taskId='';
-  const base=[ctx.state.prefs.lang,mode,t&&version(t),t?.name,t?.taskId,reviewId,t?.taskId&&ctx.state.tasks.find(x=>x.id===t.taskId)?.minutes];
+  const pending=pendingRound(ctx.state);const base=[pending?.id,pending?.restAt,ctx.state.prefs.planId,ctx.state.prefs.lang,mode,t&&version(t),t?.name,t?.taskId,reviewId,t?.taskId&&ctx.state.tasks.find(x=>x.id===t.taskId)?.minutes];
   const pk=JSON.stringify([...base,...(!t && mode!=='clock'?[taskId,tasks.map(x=>[x.id,x.name,x.minutes])]:[])]);
   if(panel && pk!==panelKey) {draw(ctx,panel,false);panelKey=pk;}
   if(!t && mode==='countdown') {
